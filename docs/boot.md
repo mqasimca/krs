@@ -2,7 +2,7 @@
 
 [Milestone B1](roadmap.md#b1) · [Memory map cases](architecture.md#boot-memory-map) · [Result format](agent-debugging.md#result-contract)
 
-**Proposed test contract.** A guest can print `KRS_BOOT_OK` and then reset.
+**B1 local test contract.** A guest can print `KRS_BOOT_OK` and then reset.
 The host must distinguish that run from a successful boot. B1 ends at
 guest completion. Later milestones use the same observations and continue
 through their own final record.
@@ -24,14 +24,52 @@ integrity of boot configuration or modules.
 The [entry](../kernel/src/main.rs) uses the x86_64 System V stack supplied
 by Limine. The [linker script](../kernel/linker.ld) places executable code
 at `0xffffffff80000000` and retains the [revision and requests](../kernel/src/boot/limine.rs)
-on a separate writable page. The entry and panic paths currently disable
-maskable interrupts and halt in a loop. Neither reports success.
+on a separate writable page. The adapter checks
+the revision and headers before walking the pointer table. It copies up
+to 128 descriptors into fixed storage on the bootstrap stack and checks
+the direct map arithmetic for usable ranges. Only a valid map with free
+pages reaches the success path. The guest allocates no frames.
 
-Run the [guest build and inspection](../AGENTS.md#checks-available-now)
-from the root. The [artifact check](../kernel/tests/check_elf.py) also
-rejects an altered entry, writable code and a changed revision in temporary
-copies. This checks the linked file only. The live response reads, serial
-path, boot media and QEMU observations below remain planned.
+## Local boot checks
+
+Run from the repository root on Linux. The tested BIOS profile uses
+Rust 1.101.0, Python 3.11 or newer, Limine 12.12.0 with
+`/usr/share/limine/limine-bios.sys`, GNU mtools 4.0.50, QEMU 11.2.0 and
+SeaBIOS 1.17.0. Install the QEMU x86 system binary and firmware including
+`bios-256k.bin` and `vgabios-stdvga.bin` in `/usr/share/qemu`. Alternatively
+set `KRS_QEMU_PREFIX` to a trusted directory containing `bin/qemu-system-x86_64`,
+`lib` and `share/qemu`. TCG needs no KVM device.
+
+```sh
+python3 -B -m unittest discover -s tools/b1
+python3 -B tools/b1/run.py normal
+```
+
+The [runner](../tools/b1/run.py) builds a release ELF from a fresh
+source snapshot with frozen Cargo inputs, checks its segments and request
+bytes, then creates a 16 MiB FAT16 disk with a BIOS loader. It reads back
+the kernel, configuration and loader before launch. The VM uses a disk
+overlay, Q35 11.2, one `qemu64` CPU, 128 MiB and a five-second deadline
+from launch through shutdown. COM1 writes directly to a separate file
+while the runner reads QMP. Serial comparison requires exact bytes.
+
+| Variant | Expected guest evidence |
+| --- | --- |
+| `normal` | One success marker, guest shutdown, exit 33 |
+| `panic` | Injection marker, panic line, guest shutdown, exit 35 |
+| `reset` | Injection marker, guest reset, exit 0 |
+| `reset-after-marker` | Success marker followed by reset injection, guest reset, exit 0 |
+| `hang` | Injection marker, uninterrupted observation until the deadline, no guest exit |
+
+Run [all variants](../AGENTS.md#checks-available-now) separately. The
+process returns 0 for an expected observation, 1 for a failed scenario
+and 2 for incomplete evidence. Each attempt writes a new directory under
+`~/.local/state/krs/runs/` with the source snapshot, inputs, disk, logs,
+capture, hashes and final summary when available. Retaining each image
+costs up to 16 MiB plus logs. The local builder and evaluator share the
+operator's account. Read-only files protect against accidental edits.
+Independent verification, isolated builds and evidence sealing in the
+[image trust plan](image-trust.md) remain open.
 
 ## Handoff to the kernel
 
@@ -59,8 +97,8 @@ path, boot media and QEMU observations below remain planned.
    the [user entry checks](security-architecture.md#before-user-entry).
 
 Run `cargo test --locked --test boot_handoff` for the [numeric checks](../kernel/src/boot/handoff.rs).
-The adapter will supply its storage capacity and verify that each span
-is mapped and readable before accessing it. The host tests use synthetic
+The adapter supplies its storage capacity and relies on the trusted
+loader to provide readable backing for each checked span. The host tests use synthetic
 addresses and do not establish pointer validity.
 
 Host fixtures for `B1-MAP` include an unacknowledged base revision, missing

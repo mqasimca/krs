@@ -27,7 +27,7 @@ starts Echo and Heartbeat. The client, Probe, sends a request that triggers
 an Echo crash. The supervisor starts a fresh instance while Heartbeat
 reports its own progress.
 
-> **B1 in progress** · The kernel ELF links and halts at entry by design. There is no bootable image, plugin SDK or benchmark result yet.
+> **B1 in progress** · KRS boots in QEMU and checks the Limine memory map. There is no plugin SDK or benchmark result yet.
 
 ## What would count as success?
 
@@ -108,7 +108,14 @@ cargo build --locked --target x86_64-unknown-none --features guest --bin krs-ker
 python3 -I kernel/tests/check_elf.py target/x86_64-unknown-none/debug/krs-kernel
 ```
 
-The next goal is to validate the live handoff, boot one CPU in QEMU and print
-`KRS_BOOT_OK` over serial. The [B1 runner](docs/boot.md#host-observation)
-must also confirm guest completion and detect a panic, reset, timeout or
-loss of monitor evidence. No guest runner exists yet.
+With the [local boot prerequisites](docs/boot.md#local-boot-checks), run
+a fresh single-CPU guest from the repository root.
+
+```sh
+python3 -B tools/b1/run.py normal
+```
+
+A passing run requires one `KRS_BOOT_OK` serial line, a QMP guest
+shutdown and exit 33. The runner prints a JSON result and the location
+of the saved evidence. Try `reset-after-marker` to see why the marker
+alone cannot prove a successful boot.

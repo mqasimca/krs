@@ -1,0 +1,62 @@
+"""Pure B1-BOOT observations and independent scenario expectations."""
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Capture:
+    armed: bool = False
+    running: bool = False
+    reset: bool = False
+    shutdown: list[str] = field(default_factory=list)
+    exit: int | None = None
+    gap: str | None = None
+    deadline: bool = False
+
+
+OK = b"KRS_BOOT_OK\n"
+RESET = b"KRS_INJECT_RESET\n"
+PANIC = b"KRS_PANIC\n"
+HANG = b"KRS_INJECT_HANG\n"
+EXPECTED = {
+    "normal": ("guest-shutdown", OK, 33),
+    "panic": ("panic", b"KRS_INJECT_PANIC\n" + PANIC, 35),
+    "reset": ("guest-reset", RESET, 0),
+    "reset-after-marker": ("guest-reset", OK + RESET, 0),
+    "hang": ("timeout", HANG, None),
+}
+
+
+def classify(variant, data, serial):
+    """Return observation, verdict and reason. Cleanup exits never enter data."""
+    lines = serial.splitlines(keepends=True)
+    reset = data.armed and (data.reset or "guest-reset" in data.shutdown)
+    if reset:
+        observation = "guest-reset"
+    elif PANIC in lines:
+        observation = "panic"
+    elif lines.count(OK) > 1:
+        observation = "duplicate-marker"
+    elif data.running and data.exit not in (None, 33):
+        observation = "wrong-exit"
+    elif data.running and data.shutdown and data.shutdown != ["guest-shutdown"]:
+        observation = "unexpected-shutdown"
+    elif not data.running:
+        return ("setup-timeout" if data.deadline else "setup-error",
+                "incomplete", data.gap or "cont-unacknowledged")
+    elif data.gap:
+        return "capture-lost", "incomplete", data.gap
+    elif data.deadline:
+        observation = "timeout"
+    elif data.exit is None or not data.shutdown:
+        return "capture-lost", "incomplete", "missing-completion"
+    elif OK not in lines:
+        observation = "missing-marker"
+    else:
+        observation = "guest-shutdown"
+
+    reason = {"guest-reset": ["guest-reset"], "timeout": []}.get(observation, ["guest-shutdown"])
+    matches = (data.running and not data.gap and data.shutdown == reason
+               and data.deadline == (observation == "timeout")
+               and (observation, serial, data.exit) == EXPECTED[variant])
+    return observation, "passed" if matches else "failed", None

@@ -91,3 +91,13 @@ pub fn direct_map(offset: u64, physical: Range<u64>) -> Result<Range<u64>, Error
     let end = offset.checked_add(physical.end).ok_or(Error::Overflow)?;
     Ok(start..end)
 }
+
+/// Only Limine usable memory may contribute to the B1 free-page count.
+pub fn memory_kind(raw: u64) -> crate::memory::map::Kind {
+    use crate::memory::map::Kind;
+    match raw {
+        0 => Kind::Usable,
+        5 => Kind::BootloaderReclaimable,
+        _ => Kind::Reserved,
+    }
+}

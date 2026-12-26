@@ -4,7 +4,7 @@
 
 ## What exists today
 
-The workspace contains a host-tested library and a [guest ELF](boot.md#linked-guest). Start with `README.md` for the project,
+The workspace contains a host-tested library, a [guest ELF](boot.md#linked-guest) and a [local runner](boot.md#local-boot-checks). Start with `README.md` for the project,
 `AGENTS.md` for task routing and `CONTRIBUTING.md` for review. The [overview](../README.md)
 links to every design guide in `docs/`.
 
@@ -60,7 +60,8 @@ krs/
 │   ├── guests/probe/src/main.rs  U1  test client and negative cases
 │   ├── fixtures/                 B1  reviewed expectations and synthetic logs
 │   └── scenarios/                B1  scenario IDs, variants and stimuli
-└── tools/xtask/src/
+├── tools/b1/                     B1  local Python image builder, runner and tests
+└── tools/xtask/src/              planned Rust host tooling
     ├── main.rs                   B1  host command dispatch
     ├── scenario.rs               B1  discover cases and select test layer
     ├── result.rs                 B1  verdict, evidence paths and output formats

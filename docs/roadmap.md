@@ -3,8 +3,8 @@
 [Overview](../README.md) · [Planned files](layout.md) · [Agent guide](../AGENTS.md)
 
 This table owns milestone status. Each row depends on the previous row.
-The B1 kernel library can check memory intervals and handoff fields on the host. Guest
-behavior and later milestones remain proposed.
+The B1 kernel boots under the [local QEMU profile](boot.md#local-boot-checks).
+Later milestones remain proposed.
 
 | ID | Status | Deliverable | Evidence required to close |
 | --- | --- | --- | --- |
@@ -31,8 +31,8 @@ IDs identify requirements across runs. Use a new run ID for every attempt.
 The [host tests](../kernel/tests/memory_map.rs) cover interval validation
 and reservation. The [numeric handoff tests](../kernel/tests/boot_handoff.rs)
 cover revision fields, response spans, table capacity, descriptor addresses
-and direct map arithmetic. The guest adapter must still read real responses,
-copy descriptors and verify the handoff in QEMU. See the [build commands](../AGENTS.md#checks-available-now).
+and direct map arithmetic. The guest adapter now reads real responses
+and validates copied descriptors before reporting success. See the [build commands](../AGENTS.md#checks-available-now).
 
 **B1-BOOT** covers the normal boot and panic, reset and hang variants.
 Deliver the first [host results](agent-debugging.md#result-contract) here.
@@ -43,11 +43,10 @@ failure [before the exception path works](boot.md#before-exception-handling-is-a
 Verify the [selected image](image-trust.md#local-research-builds) independently
 and record which artifacts reproduce on a second clean build.
 
-**Boot and observe.** The [linked guest](boot.md#linked-guest) contains
-an entry point and Limine requests. Connect the live response checks,
-serial writer and host runner in the [file tree](layout.md). Pin the compiler,
-bootloader, firmware and QEMU configuration. Document the exact build and
-test commands once they run from a clean checkout.
+**Boot and observe.** The [local runner](boot.md#local-boot-checks)
+exercises all five variants. Before closing B1, review the bootstrap stack
+bound, verify the selected image independently and repeat the clean build
+in an isolated environment. Track these separately from a local boot pass.
 
 Use the [boot contract](boot.md) for launch, completion and classification.
 Require one marker, the expected guest exit and uninterrupted monitor
@@ -135,8 +134,8 @@ including an interrupted record, overflow and a reset before export.
 
 ## Questions to resolve before expanding scope
 
-- **During B1** — Which Limine release, firmware and QEMU combination
-  passes the [boot verdicts](boot.md#boot-verdicts) from a clean checkout?
+- **During B1** — Can a second isolated builder reproduce the
+  [local boot profile](boot.md#local-boot-checks) and its results?
 - **Before U1** — Select the user link profile, entry state, memory ranges
   and guest clock source. Validate time independently of scheduler ticks.
 - **Before R1** — Freeze the management calls, launch record format,

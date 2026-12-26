@@ -6,6 +6,10 @@ publish = false
 
 [features]
 guest = []
+inject-panic = ["guest"]
+inject-reset = ["guest"]
+inject-reset-after-marker = ["guest"]
+inject-hang = ["guest"]
 
 [[bin]]
 name = "krs-kernel"

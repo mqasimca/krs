@@ -2,7 +2,8 @@
 
 [Agent instructions](../AGENTS.md) · [Milestones](roadmap.md) · [Planned paths](layout.md)
 
-**Proposed host tooling.** No runner exists yet. An agent should be able
+The [local B1 runner](boot.md#local-boot-checks) supports boot variants.
+The broader host tooling below is proposed. An agent should be able
 to answer three questions from one small result. Which rule broke? Where
 is the first evidence? What is the smallest test that could disprove my
 diagnosis?
@@ -55,8 +56,8 @@ assertions. Always check the recorded event before assigning blame.
 
 | Scenario IDs | First evidence to inspect | Start under `kernel/src/` unless a full path is shown |
 | --- | --- | --- |
-| B1-MAP | Input ranges and validation outcome | `boot/handoff.rs` for numeric inputs, `memory/map.rs` for intervals and planned `boot/limine.rs` for guest reads |
-| B1-BOOT | QMP reason, boot marker count and guest exit | `tools/xtask/src/qemu.rs` then `main.rs` |
+| B1-MAP | Input ranges and validation outcome | `boot/handoff.rs` for numeric inputs, `memory/map.rs` for intervals and `boot/limine.rs` for guest reads |
+| B1-BOOT | QMP reason, boot marker count and guest exit | `tools/b1/monitor.py`, `tools/b1/verdict.py` then `main.rs` |
 | U1-MEM, U1-LOAD | Frame owner and effective page permissions | `process.rs`, `memory/frames.rs`, `arch/x86_64/paging.rs` |
 | U1-PAGING | Frame aliases, invalidation and access after reuse | `arch/x86_64/paging.rs` and `memory/frames.rs` |
 | U1-STATE, U1-ABI | Entry registers, stack owner, saved privilege, trap, return state and clock samples | `arch/x86_64/traps.rs` and `arch/x86_64/syscall.rs` |

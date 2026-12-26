@@ -65,3 +65,13 @@ fn direct_map_checks_both_ends_and_applies_offset_once() {
     assert_eq!(direct_map(BASE, limit + 1..limit + 2), Err(Overflow));
     assert_eq!(direct_map(BASE, 1..1), Err(EmptyRegion));
 }
+
+#[test]
+fn limine_types_never_release_unknown_or_live_boot_pages() {
+    use krs_kernel::memory::map::Kind;
+    assert_eq!(memory_kind(0), Kind::Usable);
+    assert_eq!(memory_kind(5), Kind::BootloaderReclaimable);
+    for reserved in [1, 2, 3, 4, 6, 7, 8, u64::MAX] {
+        assert_eq!(memory_kind(reserved), Kind::Reserved);
+    }
+}

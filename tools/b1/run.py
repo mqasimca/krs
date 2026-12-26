@@ -1,0 +1,104 @@
+"""Local B1-BOOT runner. Invoke from the repository root with Python 3.11+."""
+
+import argparse
+from dataclasses import asdict
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import uuid
+
+from image import build, digest, ROOT
+from monitor import observe
+from verdict import classify, EXPECTED
+
+SECONDS = 5
+OPTIONS = [
+    "-machine", "pc-q35-11.2", "-bios", "bios-256k.bin", "-vga", "std",
+    "-accel", "tcg", "-cpu", "qemu64", "-smp", "1",
+    "-m", "128M", "-S", "-no-reboot", "-nic", "none", "-display", "none",
+    "-monitor", "none", "-serial", "file:serial.log", "-qmp", "unix:qmp.sock,server=off",
+    "-device", "isa-debug-exit,iobase=0xf4,iosize=4",
+    "-drive", "file=boot.img,format=raw,if=ide,snapshot=on",
+]
+
+
+def save(path, obj):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj, indent=2) + "\n")
+    tmp.replace(path)
+
+
+def main(variant):
+    os.umask(0o077)
+    run_id = uuid.uuid4().hex
+    directory = Path.home() / ".local/state/krs/runs" / run_id
+    directory.mkdir(parents=True)
+    print(directory, file=sys.stderr)
+    inputs = dict(run_id=run_id, scenario="B1-BOOT", variant=variant, layer="guest")
+    summary = dict(inputs, schema=1, first_violation=None)
+    inputs.update(options=OPTIONS, deadline_s=SECONDS, scenario_version=1, seed=None,
+                  protocol="877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157", base_revision=6)
+    save(directory / "inputs.json", inputs)
+    try:
+        prefix = os.getenv("KRS_QEMU_PREFIX")
+        env = os.environ.copy()
+        if prefix:
+            base = Path(prefix).resolve()
+            qemu = base / "bin/qemu-system-x86_64"
+            firmware = base / "share/qemu"
+            env["LD_LIBRARY_PATH"] = str(base / "lib")
+        else:
+            binary = shutil.which("qemu-system-x86_64")
+            if not binary:
+                raise FileNotFoundError("qemu-system-x86_64")
+            qemu = Path(binary).resolve()
+            firmware = Path("/usr/share/qemu")
+        inputs["revision"] = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        inputs.update(build(directory, variant))
+        for tool in [qemu, "limine", "rustc", "cargo", "mformat"]:
+            inputs[Path(tool).name] = subprocess.check_output(
+                [tool, "--version"], text=True, env=env if tool == qemu else None).splitlines()[0]
+        inputs["sha256"].update({p.name: digest(p) for p in
+                                  [qemu, firmware / "bios-256k.bin", firmware / "vgabios-stdvga.bin"]})
+        save(directory / "inputs.json", inputs)
+        data = observe(directory, [qemu, "-L", firmware, *OPTIONS], SECONDS, env)
+        serial = directory / "serial.log"
+        if not serial.exists():
+            data.gap = data.gap or "serial-missing"
+        if serial.exists() and serial.stat().st_size > 4096:
+            data.gap = "serial-limit"
+        save(directory / "capture.json", asdict(data))
+        content = b""
+        if serial.exists():
+            with serial.open("rb") as stream:
+                content = stream.read(4096)
+        observation, verdict, reason = classify(variant, data, content)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        print(error, file=sys.stderr)
+        observation, verdict, reason = "setup-error", "incomplete", "prerequisite-or-build"
+    if verdict == "failed":
+        summary["first_violation"] = dict(rule="boot-contract", expected=EXPECTED[variant][0],
+                                          observed=observation, seq=None)
+    summary.update(observation=observation, verdict=verdict, incomplete_reason=reason,
+                   evidence=sorted(p.name for p in directory.iterdir() if p.is_file()))
+    save(directory / "digests.json", {
+        name: {"bytes": (directory / name).stat().st_size, "sha256": digest(directory / name)}
+        for name in summary["evidence"]
+    })
+    save(directory / "summary.json", summary)
+    for path in directory.iterdir():
+        if path.is_file():
+            path.chmod(0o400)
+    directory.chmod(0o500)
+    print(json.dumps(summary))
+    return {"passed": 0, "failed": 1, "incomplete": 2}[verdict]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("variant", choices=EXPECTED, nargs="?", default="normal")
+    sys.exit(main(parser.parse_args().variant))

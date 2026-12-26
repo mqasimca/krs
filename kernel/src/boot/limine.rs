@@ -36,3 +36,52 @@ static mut REQUESTS: [u64; 21] = [
     0xadc0e0531bb10d03,
     0x9572709f31764c62,
 ];
+
+use krs_kernel::{
+    boot::handoff,
+    memory::map::{self, Entry, Kind},
+};
+
+/// # Safety
+/// The trusted bootloader must supply stable, mapped and initialized response
+/// storage for all checked spans. Only call at primary CPU entry, before reuse.
+pub unsafe fn validate() -> Option<u64> {
+    // SAFETY: Read our own aligned request block after the loader's last
+    // writes, before interrupts or other CPUs. No aliases or later mutation.
+    let words = unsafe { (&raw const REQUESTS).read_volatile() };
+    let responses = handoff::check_responses(words[5], words[6], words[12], words[18]).ok()?;
+
+    // SAFETY: The checked x86_64 spans hold three and two initialized u64s
+    // respectively under the caller's contract. Response pointers are virtual.
+    let [_, count, table] = unsafe { (responses.memory_map.start as *const [u64; 3]).read() };
+    // SAFETY: The same contract covers the HHDM header.
+    let [_, offset] = unsafe { (responses.hhdm.start as *const [u64; 2]).read() };
+
+    let mut entries = [Entry {
+        base: 0,
+        length: 0,
+        kind: Kind::Reserved,
+    }; 128];
+    handoff::check_table(table, count, entries.len()).ok()?;
+    let entries = &mut entries[..count as usize];
+    for (index, entry) in entries.iter_mut().enumerate() {
+        // SAFETY: check_table bounds this aligned slot in the loader-owned
+        // array. The caller keeps the whole array readable through this loop.
+        let address = unsafe { (table as *const u64).add(index).read() };
+        handoff::check_descriptor(address).ok()?;
+        // SAFETY: Each independently checked descriptor spans three aligned
+        // words in stable loader memory. Copy it before any reclamation.
+        let [base, length, kind] = unsafe { (address as *const [u64; 3]).read() };
+        *entry = Entry {
+            base,
+            length,
+            kind: handoff::memory_kind(kind),
+        };
+        if entry.kind == Kind::Usable {
+            handoff::direct_map(offset, base..base.checked_add(length)?).ok()?;
+        }
+    }
+    // Limine marks the image, stack, tables and response storage non-usable.
+    // B1 makes no further allocations and never reclaims bootloader memory.
+    map::free_pages(entries, &[]).ok()
+}
