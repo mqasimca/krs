@@ -27,7 +27,7 @@ starts Echo and Heartbeat. The client, Probe, sends a request that triggers
 an Echo crash. The supervisor starts a fresh instance while Heartbeat
 reports its own progress.
 
-> **B1 in progress** · The memory map library builds and runs in host tests. There is no bootable image, plugin SDK or benchmark result yet.
+> **B1 in progress** · The kernel ELF links and halts at entry by design. There is no bootable image, plugin SDK or benchmark result yet.
 
 ## What would count as success?
 
@@ -100,7 +100,15 @@ cargo test --locked
 cargo build --locked --target x86_64-unknown-none
 ```
 
-The next goal is to boot a single x86_64 CPU in QEMU and print
+Build the [guest ELF](docs/boot.md#linked-guest) and check its entry,
+segment permissions and Limine requests with Python 3.11 or newer.
+
+```sh
+cargo build --locked --target x86_64-unknown-none --features guest --bin krs-kernel
+python3 -I kernel/tests/check_elf.py target/x86_64-unknown-none/debug/krs-kernel
+```
+
+The next goal is to validate the live handoff, boot one CPU in QEMU and print
 `KRS_BOOT_OK` over serial. The [B1 runner](docs/boot.md#host-observation)
 must also confirm guest completion and detect a panic, reset, timeout or
-loss of monitor evidence. No guest command exists yet.
+loss of monitor evidence. No guest runner exists yet.

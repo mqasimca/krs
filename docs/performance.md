@@ -4,7 +4,7 @@
 
 **Research target.** Aim for 10× on complete, isolated agent
 operations against the fastest qualifying Linux configuration. KRS has
-no executable yet. A speedup belongs to a named workload, machine,
+no runnable benchmark yet. A speedup belongs to a named workload, machine,
 security profile and load. Claim 10× across the suite only if **all four**
 measures below pass. Publish misses alongside wins.
 

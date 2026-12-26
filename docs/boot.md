@@ -19,6 +19,20 @@ Use the [image trust review](image-trust.md) to distinguish a trusted local
 trial from a verified deployment. UEFI mode alone does not establish the
 integrity of boot configuration or modules.
 
+## Linked guest
+
+The [entry](../kernel/src/main.rs) uses the x86_64 System V stack supplied
+by Limine. The [linker script](../kernel/linker.ld) places executable code
+at `0xffffffff80000000` and retains the [revision and requests](../kernel/src/boot/limine.rs)
+on a separate writable page. The entry and panic paths currently disable
+maskable interrupts and halt in a loop. Neither reports success.
+
+Run the [guest build and inspection](../AGENTS.md#checks-available-now)
+from the root. The [artifact check](../kernel/tests/check_elf.py) also
+rejects an altered entry, writable code and a changed revision in temporary
+copies. This checks the linked file only. The live response reads, serial
+path, boot media and QEMU observations below remain planned.
+
 ## Handoff to the kernel
 
 1. Request Limine base revision 6 for the first compatibility test. Retain

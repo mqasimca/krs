@@ -43,7 +43,8 @@ failure [before the exception path works](boot.md#before-exception-handling-is-a
 Verify the [selected image](image-trust.md#local-research-builds) independently
 and record which artifacts reproduce on a second clean build.
 
-**Boot and observe.** Begin with the workspace, kernel entry, Limine adapter,
+**Boot and observe.** The [linked guest](boot.md#linked-guest) contains
+an entry point and Limine requests. Connect the live response checks,
 serial writer and host runner in the [file tree](layout.md). Pin the compiler,
 bootloader, firmware and QEMU configuration. Document the exact build and
 test commands once they run from a clean checkout.

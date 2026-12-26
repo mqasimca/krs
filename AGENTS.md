@@ -2,7 +2,8 @@
 
 KRS is a proposed Rust microkernel with isolated userspace services.
 The Cargo workspace contains a host-tested kernel library for B1 memory
-map and numeric boot handoff checks. The guest binary and emulator runner are still planned.
+map and numeric boot handoff checks. The guest ELF halts at entry.
+The live handoff, serial output and emulator runner are still planned.
 
 For Rust implementation, refactoring, tests and reviews, use
 [`$krs-rust`](.agents/skills/krs-rust/SKILL.md) for module boundaries,
@@ -71,6 +72,14 @@ cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked --target x86_64-unknown-none
+```
+
+Build and inspect the guest separately with Python 3.11 or newer.
+
+```sh
+cargo clippy --locked --target x86_64-unknown-none --features guest --bin krs-kernel -- -D warnings
+cargo build --locked --target x86_64-unknown-none --features guest --bin krs-kernel
+python3 -I kernel/tests/check_elf.py target/x86_64-unknown-none/debug/krs-kernel
 ```
 
 Run `cargo coverage` for the host library after the

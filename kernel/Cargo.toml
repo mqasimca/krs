@@ -3,3 +3,13 @@ name = "krs-kernel"
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+[features]
+guest = []
+
+[[bin]]
+name = "krs-kernel"
+path = "src/main.rs"
+required-features = ["guest"]
+test = false
+bench = false

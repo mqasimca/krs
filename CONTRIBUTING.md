@@ -62,7 +62,7 @@ cargo install cargo-llvm-cov --version 0.9.4 --locked
 Run `cargo coverage` to require 100% of instrumented host lines, functions
 and regions. Use `cargo llvm-cov --locked --show-missing-lines` to investigate
 a miss. These metrics do not measure branch coverage or guest behavior.
-Run the [freestanding build](AGENTS.md#checks-available-now) separately.
+Run the [guest build and ELF checks](AGENTS.md#checks-available-now) separately.
 
 ## Documentation checks
 

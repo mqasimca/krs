@@ -4,7 +4,7 @@
 
 ## What exists today
 
-The workspace contains the kernel library and its memory map tests. Start with `README.md` for the project,
+The workspace contains a host-tested library and a [guest ELF](boot.md#linked-guest). Start with `README.md` for the project,
 `AGENTS.md` for task routing and `CONTRIBUTING.md` for review. The [overview](../README.md)
 links to every design guide in `docs/`.
 
@@ -25,6 +25,8 @@ krs/
 │   ├── tests/boot_handoff.rs     B1  numeric handoff fixtures
 │   ├── tests/memory_map.rs       B1  public API cases and reference page scan
 │   ├── Cargo.toml                B1  freestanding kernel binary
+│   ├── build.rs                 B1  guest-only linker arguments
+│   ├── tests/check_elf.py        B1  host inspection of the linked guest
 │   ├── linker.ld                 B1  kernel image layout
 │   └── src/
 │       ├── lib.rs                B1  host-testable, hardware-free kernel logic
