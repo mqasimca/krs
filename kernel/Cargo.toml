@@ -6,6 +6,7 @@ publish = false
 
 [features]
 guest = []
+u1-memory = ["guest"]
 inject-panic = ["guest"]
 inject-reset = ["guest"]
 inject-reset-after-marker = ["guest"]

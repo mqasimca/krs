@@ -4,7 +4,8 @@
 
 This table owns milestone status. Each row depends on the previous row.
 The B1 kernel boots under the [local QEMU profile](boot.md#local-boot-checks).
-U1 has host-side executable validation. User execution remains planned.
+U1 has host-side executable validation and a supervisor-mode memory
+probe in QEMU. User execution remains planned.
 
 | ID | Status | Deliverable | Evidence required to close |
 | --- | --- | --- | --- |
@@ -60,6 +61,12 @@ The [U1-LOAD tests](../kernel/tests/user_image.rs) cover the
 the host. Run `cargo test --locked --test user_image`. The validator
 checks the complete image before any allocation. Integrating the loader,
 checking for leaked frames and running user processes in QEMU remain open.
+
+The [memory probe](architecture.md#private-frame-and-page-table-probe)
+covers frame separation, zeroing and remapping under real CR3 switches.
+The [host fixtures](../kernel/tests/address_spaces.rs) inspect table bytes,
+rejection and reclamation. U1-MEM and U1-PAGING still need user-mode
+fault evidence, including a foreign read and a write after downgrade.
 
 **Cross the privilege boundary.** Use a fixed kernel launch list for Probe
 and Heartbeat until R1. Review the [ABI draft](syscall-abi.md) and

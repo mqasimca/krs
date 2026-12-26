@@ -88,6 +88,45 @@ when scanning sorted intervals. An intervening short reserved range can
 hide a longer one. For example, reserved `[0, 16384)`, reserved `[4096, 8192)`
 and usable `[8192, 12288)` must fail. See the [protocol notes](research.md#boot-and-observation).
 
+## Private frame and page table probe
+
+The [frame allocator](../kernel/src/memory/frames.rs) validates the entire
+boot map and finds a contiguous run in a usable entry below 4 GiB. It
+skips frame zero and every page intersecting an occupied interval.
+The U1 QEMU fixture uses 12 frames (48 KiB). The loader already reserves
+its live objects in the map. No other allocator is active.
+
+The [table builder](../kernel/src/memory/paging.rs) assigns each frame to
+Probe or Heartbeat. Each new mapping gets a zeroed frame. The caller can
+choose a permitted virtual page and read-only or read-write access. It
+cannot supply a physical address or request execution. Check capacity for
+every missing level and the data page before changing a table. Unmapping
+a leaf releases its frame. Destroying the inactive root releases all
+remaining frames, including intermediate tables.
+
+The [supervisor probe](../kernel/src/arch/x86_64/paging.rs) borrows the
+live upper half from Limine with user access cleared at the root. Its
+private lower halves use four levels and non-global, non-executable 4 KiB
+leaves. The probe checks supervisor write protection and execute disable.
+It rejects global pages, PCID, five-level paging and SMAP. Each sample
+loads CR3, reads one word and restores the boot root before Rust can edit
+the tables or reuse memory. All samples run on one CPU with interrupts
+masked. The bootloader's direct map remains accessible to the kernel.
+
+| Required serial line | Check completed |
+| --- | --- |
+| `KRS_U1_ROOTS_OK` | Address `0x400000` returned distinct expected words under the two roots |
+| `KRS_U1_REUSE_OK` | Heartbeat received Probe's marked frame, all 4 KiB were zero and the CPU read zero |
+| `KRS_U1_REMAP_OK` | The same address in the same root resolved to a replacement frame after unmapping and all frames were recovered at teardown |
+
+The [runner](../tools/b1/verdict.py) requires these lines in order followed
+by the ordinary boot marker, QMP shutdown and exit 33. Run the
+[host and guest checks](../AGENTS.md#checks-available-now) for changes.
+These are supervisor reads. The guest has no user executables, user fault
+handler or active mapping edits. Before user entry, replace the borrowed
+kernel mappings, remove writable aliases to executable frames and run the
+[privilege tests](security-architecture.md#before-user-entry).
+
 ## Rules the kernel must enforce
 
 - **Memory.** Start with one CPU, one thread per process and separate user

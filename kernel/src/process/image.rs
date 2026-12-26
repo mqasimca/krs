@@ -1,10 +1,9 @@
 //! Allocation-free U1 preflight for static x86_64 executables.
 //! No mappings or process state can be published during validation.
 
+use super::{FIRST_PAGE, GUARD};
+
 const PAGE: u64 = 4096;
-const FIRST_PAGE: u64 = 0x10000;
-// Reserve 16 stack pages and one unmapped guard below the 2 GiB boundary.
-const GUARD: u64 = 0x8000_0000 - 17 * PAGE;
 const HEADER: usize = 64;
 const PHDR: usize = 56;
 const MAX_HEADERS: usize = 16;

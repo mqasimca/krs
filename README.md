@@ -121,4 +121,11 @@ of the saved evidence. Try `reset-after-marker` to see why the marker
 alone cannot prove a successful boot.
 
 For [U1](docs/roadmap.md#u1), run `cargo test --locked --test user_image`
-to check user ELF layouts. The kernel does not yet enter user mode.
+to check user ELF layouts. The [memory probe](docs/architecture.md#private-frame-and-page-table-probe)
+switches between two page-table roots in QEMU, checks zeroing on reuse
+and remaps a virtual address. The kernel stays in supervisor mode.
+
+```sh
+cargo test --locked --test address_spaces
+python3 -B tools/b1/run.py u1-memory
+```

@@ -78,6 +78,20 @@ Unexpected processor exceptions before IDT setup invalidate the trial.
 Recheck this manual bound whenever the ELF changes, including after a
 toolchain change. It does not cover debug builds or future U1 stacks.
 
+## U1 memory probe stack
+
+The [reviewed](../tools/b1/reviewed.json) `u1-memory` image still uses
+the 64 KiB bootstrap stack. The physical pool lives in usable RAM.
+For this linked ELF the entry word, six saved registers and stack
+adjustments of `0x1000` and `0xc08` consume 7,232 bytes. The largest
+additional path is the call to `map_zeroed` with six register saves and
+56 local bytes, followed by up to 40 bytes for the panic chain. The
+conservative total is **7,384 bytes**. The indirect call slot at
+`0xffffffff800050a8` resolves to the stackless `memset` routine.
+The CR3 switch, load and restore use no stack. No interrupt nesting or
+user transition is permitted here. Repeat the disassembly review with
+`--features u1-memory` whenever this ELF changes.
+
 ## Kernel stack bounds
 
 A safe Rust function can still exhaust a kernel stack. Budget the B1

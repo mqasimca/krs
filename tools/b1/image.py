@@ -52,6 +52,8 @@ def build(directory, variant, review=None):
 def assemble(directory, variant, work, target=None):
     target = target or work / "target"
     feature = "guest" if variant == "normal" else "inject-" + variant
+    if variant == "u1-memory":
+        feature = variant
     command = ["cargo", "build", "--frozen", "--profile", "b1", "--target", TARGET,
                "--bin", "krs-kernel", "--features", feature]
     subprocess.run(command, cwd=work, check=True, stdout=sys.stderr,

@@ -4,6 +4,9 @@
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("build the guest with --target x86_64-unknown-none");
 
+#[cfg(feature = "u1-memory")]
+#[path = "arch/x86_64/paging.rs"]
+mod paging;
 #[path = "arch/x86_64/serial.rs"]
 mod serial;
 

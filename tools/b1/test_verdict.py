@@ -42,3 +42,11 @@ class Boot(unittest.TestCase):
         self.assertEqual(classify("panic", data, serial)[1], "passed")
         data.exit = 33
         self.assertEqual(classify("panic", data, serial)[1], "failed")
+
+    def test_memory_probe_requires_its_own_evidence(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
+        ok = b"KRS_BOOT_OK\n"
+        probe = b"KRS_U1_ROOTS_OK\nKRS_U1_REUSE_OK\nKRS_U1_REMAP_OK\n" + ok
+        self.assertEqual(classify("u1-memory", data, ok)[1], "failed")
+        self.assertEqual(classify("normal", data, probe)[1], "failed")
+        self.assertEqual(classify("u1-memory", data, probe)[1], "passed")

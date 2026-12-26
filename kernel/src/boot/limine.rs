@@ -83,5 +83,12 @@ pub unsafe fn validate() -> Option<u64> {
     }
     // Limine marks the image, stack, tables and response storage non-usable.
     // B1 makes no further allocations and never reclaims bootloader memory.
-    map::free_pages(entries, &[]).ok()
+    let free = map::free_pages(entries, &[]).ok()?;
+    #[cfg(feature = "u1-memory")]
+    // SAFETY: First use of usable RAM on the sole CPU. The loader keeps
+    // the high half and boot tables live throughout the supervisor probe.
+    unsafe {
+        crate::paging::probe(entries, offset)?;
+    }
+    Some(free)
 }

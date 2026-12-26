@@ -19,6 +19,7 @@ RESET = b"KRS_INJECT_RESET\n"
 PANIC = b"KRS_PANIC\n"
 HANG = b"KRS_INJECT_HANG\n"
 EXPECTED = {
+    "u1-memory": ("guest-shutdown", b"KRS_U1_ROOTS_OK\nKRS_U1_REUSE_OK\nKRS_U1_REMAP_OK\n" + OK, 33),
     "normal": ("guest-shutdown", OK, 33),
     "panic": ("panic", b"KRS_INJECT_PANIC\n" + PANIC, 35),
     "reset": ("guest-reset", RESET, 0),

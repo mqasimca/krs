@@ -23,5 +23,10 @@
     "stack_bytes": 3120,
     "kernel.elf": "e0fcde24b114b7f5f2508231b2d63b3f0f9e29e8cd8f5ce12db127bbe783472d",
     "disk": "cf083d969ab3a66c4e86e59376586509a0630efcdc13abfb724bdffce1d0b5f3"
+  },
+  "u1-memory": {
+    "stack_bytes": 7384,
+    "kernel.elf": "4b187988c1a9d9f8a239dd91a4db30f6298c4baefedf7ecb51ddfdf63e9ab1e6",
+    "disk": "cffd32b514f00e2014d87c9d206c3d29950fcfcc4f064708e177af425dc8635e"
   }
 }

@@ -38,7 +38,7 @@ def main(variant, review=None):
     directory = Path.home() / ".local/state/krs/runs" / run_id
     directory.mkdir(parents=True)
     print(directory, file=sys.stderr)
-    inputs = dict(run_id=run_id, scenario="B1-BOOT", variant=variant, layer="guest")
+    inputs = dict(run_id=run_id, scenario="U1-MEM" if variant == "u1-memory" else "B1-BOOT", variant=variant, layer="guest")
     summary = dict(inputs, schema=1, first_violation=None)
     inputs.update(options=OPTIONS, deadline_s=SECONDS, scenario_version=1, seed=None,
                   protocol="877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157", base_revision=6)
