@@ -4,7 +4,7 @@
 
 ## What exists today
 
-The repository contains Markdown only. Start with `README.md` for the project,
+The workspace contains the kernel library and its memory map tests. Start with `README.md` for the project,
 `AGENTS.md` for task routing and `CONTRIBUTING.md` for review. The [overview](../README.md)
 links to every design guide in `docs/`.
 
@@ -22,6 +22,7 @@ krs/
 │   ├── plugins/                  R1  one TOML manifest per child role
 │   └── limine.conf               B1  image paths and boot settings
 ├── kernel/
+│   ├── tests/memory_map.rs       B1  public API cases and reference page scan
 │   ├── Cargo.toml                B1  freestanding kernel binary
 │   ├── linker.ld                 B1  kernel image layout
 │   └── src/
@@ -98,8 +99,10 @@ fixed widths and little-endian byte order. Never transmit a Rust reference,
   Check the final ELF header for `ET_EXEC` and validate its [load segments](security-architecture.md#before-user-entry)
   before packaging. Test that a position-independent `ET_DYN` image is
   rejected. Confirm the selected target and flags on the pinned toolchain.
-- Put unit tests beside the pure logic they exercise. Test map validation
-  through the kernel library on the host. Keep the boot adapter, panic
+- Keep kernel decisions in pure functions with explicit inputs. Exercise
+  the public library from [host tests](../kernel/tests/memory_map.rs).
+  Use small independent calculations for expected results. Keep focused
+  unit tests beside private logic when it needs separate coverage. Keep the boot adapter, panic
   handler, linker script and assembly confined to the guest binary.
   Put interactions that require privilege transitions in `tests/guests/` and drive them
   through `tests/scenarios/`. Keep disposable build outputs in

@@ -1,8 +1,12 @@
 # Working on KRS
 
 KRS is a proposed Rust microkernel with isolated userspace services.
-This checkout is documentation-only. There is no Cargo workspace, emulator
-runner or test command yet. Paths in the layout describe future work.
+The Cargo workspace contains a host-tested kernel library for B1 memory
+map validation. The guest binary and emulator runner are still planned.
+
+For Rust implementation, refactoring, tests and reviews, use
+[`$krs-rust`](.agents/skills/krs-rust/SKILL.md) for module boundaries,
+file size guidance and safety checks.
 
 ## Start with the failure
 
@@ -58,6 +62,20 @@ criteria of the requested milestone. Then follow the relevant row.
   Keep failed evidence visible. Never infer a passing guest from silence.
 
 ## Checks available now
+
+From the repository root with rustup, run the host checks and build the
+freestanding library. The toolchain file selects Rust 1.101.0 and the target.
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked --target x86_64-unknown-none
+```
+
+Run `cargo coverage` for the host library after the
+[one-time setup](CONTRIBUTING.md#kernel-tests). Exercise each new outcome
+through the public API and keep expected results independent of the implementation.
 
 Run the [documentation checks](CONTRIBUTING.md#documentation-checks)
 from the repository root. They use Git and Python 3.11 or newer. Keep the distinction

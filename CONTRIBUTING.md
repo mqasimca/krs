@@ -44,6 +44,26 @@ and explains how a test would detect it.
 For a design-only change, report the checks you ran and what still needs
 a bootable kernel. Include a small failing case when changing test criteria.
 
+## Kernel tests
+
+Run `cargo test --locked` for the host suite or
+`cargo test --locked --test memory_map` for B1 memory accounting.
+The [map tests](kernel/tests/memory_map.rs) compare the public API with
+a page-by-page scan over small fixtures. Add a failing input and a nearby
+valid case before changing a rule. Keep hardware access in the guest adapter.
+
+For coverage, install the tools once from the checkout root.
+
+```console
+rustup component add llvm-tools
+cargo install cargo-llvm-cov --version 0.9.4 --locked
+```
+
+Run `cargo coverage` to require 100% of instrumented host lines, functions
+and regions. Use `cargo llvm-cov --locked --show-missing-lines` to investigate
+a miss. These metrics do not measure branch coverage or guest behavior.
+Run the [freestanding build](AGENTS.md#checks-available-now) separately.
+
 ## Documentation checks
 
 Run from the repository root with Git and Python 3.11 or newer (for

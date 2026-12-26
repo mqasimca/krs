@@ -1,0 +1,4 @@
+interface:
+  display_name: "KRS Rust Architecture"
+  short_description: "Design, review and test Rust modules in KRS"
+  default_prompt: "Use $krs-rust to review the current KRS changes for module boundaries, Rust safety and test coverage."

@@ -27,7 +27,7 @@ starts Echo and Heartbeat. The client, Probe, sends a request that triggers
 an Echo crash. The supervisor starts a fresh instance while Heartbeat
 reports its own progress.
 
-> **Design phase** · Documentation only. There is no bootable image, plugin SDK or benchmark result yet.
+> **B1 in progress** · The memory map library builds and runs in host tests. There is no bootable image, plugin SDK or benchmark result yet.
 
 ## What would count as success?
 
@@ -88,8 +88,17 @@ requires a separate image, device and security review.
 
 ## First milestone
 
-Start with the [memory map fixtures](docs/architecture.md#boot-memory-map)
-on the host. Then boot a single x86_64 CPU in QEMU and print
+The [kernel library](kernel/src/memory/map.rs) validates synthetic physical
+memory maps and counts free 4 KiB pages without allocating memory. With
+rustup installed, run the [map fixtures](docs/architecture.md#boot-memory-map)
+on the host and build the same library for bare metal.
+
+```sh
+cargo test --locked
+cargo build --locked --target x86_64-unknown-none
+```
+
+The next goal is to boot a single x86_64 CPU in QEMU and print
 `KRS_BOOT_OK` over serial. The [B1 runner](docs/boot.md#host-observation)
 must also confirm guest completion and detect a panic, reset, timeout or
-loss of monitor evidence. No build or guest command exists yet.
+loss of monitor evidence. No guest command exists yet.

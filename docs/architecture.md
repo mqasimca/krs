@@ -61,6 +61,12 @@ another role's rights. Supervisor recovery is outside the first experiment.
 
 ## Boot memory map
 
+The [B1 library](../kernel/src/memory/map.rs) takes a sorted slice of map
+entries and a separate sorted slice of occupied physical byte ranges.
+It rejects empty or reversed intervals and counts only whole 4 KiB pages
+untouched by boot objects. It returns a count without granting any frames.
+The future adapter must classify unknown entries as reserved.
+
 After the [Limine handoff](boot.md#handoff-to-the-kernel), B1 uses only
 `USABLE` ranges for allocation. Keep bootloader-reclaimable
 memory reserved while the boot stack, tables or responses may reference

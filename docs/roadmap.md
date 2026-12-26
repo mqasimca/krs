@@ -3,13 +3,13 @@
 [Overview](../README.md) · [Planned files](layout.md) · [Agent guide](../AGENTS.md)
 
 This table owns milestone status. Each row depends on the previous row.
-The next implementation task is **B1** once implementation is requested.
-Everything below describes expected behavior.
+The B1 kernel library can validate memory intervals on the host. Guest
+behavior and later milestones remain proposed.
 
 | ID | Status | Deliverable | Evidence required to close |
 | --- | --- | --- | --- |
 | D0 | In review | Design and experimental scope | Review isolation, build authority, ownership, recovery and the proposed Linux comparison |
-| B1 | Planned | Repeatable boot | Serial transcript and negative boot tests |
+| B1 | In progress | Repeatable boot | Serial transcript and negative boot tests |
 | U1 | Planned | Isolated user processes | A faulting Probe and a continuing Heartbeat |
 | I1 | Planned | Bounded communication | Echo round trip and rejected invalid operations |
 | R1 | Planned | Supervised restart | Matched control and fault traces |
@@ -28,7 +28,9 @@ IDs identify requirements across runs. Use a new run ID for every attempt.
 ## B1
 
 **B1-MAP** covers the [handoff and map fixtures](boot.md#handoff-to-the-kernel).
-Start with host tests for interval validation and reservation.
+The [host tests](../kernel/tests/memory_map.rs) cover interval validation
+and reservation. Limine revision, response, capacity and address translation
+checks remain open. See the [build commands](../AGENTS.md#checks-available-now).
 
 **B1-BOOT** covers the normal boot and panic, reset and hang variants.
 Deliver the first [host results](agent-debugging.md#result-contract) here.
