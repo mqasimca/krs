@@ -4,13 +4,13 @@
 
 This table owns milestone status. Each row depends on the previous row.
 The B1 kernel boots under the [local QEMU profile](boot.md#local-boot-checks).
-Later milestones remain proposed.
+U1 has host-side executable validation. User execution remains planned.
 
 | ID | Status | Deliverable | Evidence required to close |
 | --- | --- | --- | --- |
 | D0 | In review | Design and experimental scope | Review isolation, build authority, ownership, recovery and the proposed Linux comparison |
 | B1 | Verified locally | Repeatable boot | Serial transcript and negative boot tests |
-| U1 | Planned | Isolated user processes | A faulting Probe and a continuing Heartbeat |
+| U1 | In progress | Isolated user processes | A faulting Probe and a continuing Heartbeat |
 | I1 | Planned | Bounded communication | Echo round trip and rejected invalid operations |
 | R1 | Planned | Supervised restart | Matched control and fault traces |
 | E1 | Planned | Reproducible report | Raw evidence, replayable analysis and failure totals |
@@ -54,6 +54,12 @@ capture for normal boot. Test the [offline fixtures](boot.md#boot-verdicts)
 first. Reuse the same lifecycle checks for every guest milestone.
 
 ## U1
+
+The [U1-LOAD tests](../kernel/tests/user_image.rs) cover the
+[initial image profile](security-architecture.md#u1-image-profile) on
+the host. Run `cargo test --locked --test user_image`. The validator
+checks the complete image before any allocation. Integrating the loader,
+checking for leaked frames and running user processes in QEMU remain open.
 
 **Cross the privilege boundary.** Use a fixed kernel launch list for Probe
 and Heartbeat until R1. Review the [ABI draft](syscall-abi.md) and
@@ -134,7 +140,7 @@ including an interrupted record, overflow and a reset before export.
 
 ## Questions to resolve before expanding scope
 
-- **Before U1** — Select the user link profile, entry state, memory ranges
+- **Before U1 guest entry** — Check the user link profile, entry state, memory ranges
   and guest clock source. Validate time independently of scheduler ticks.
 - **Before R1** — Freeze the management calls, launch record format,
   readiness and publication interface, resource ceilings and trace fields.

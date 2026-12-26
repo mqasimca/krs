@@ -8,3 +8,7 @@ pub mod memory {
 pub mod boot {
     pub mod handoff;
 }
+
+pub mod process {
+    pub mod image;
+}

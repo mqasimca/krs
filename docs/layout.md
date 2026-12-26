@@ -23,6 +23,7 @@ krs/
 │   └── limine.conf               B1  image paths and boot settings
 ├── kernel/
 │   ├── tests/boot_handoff.rs     B1  numeric handoff fixtures
+│   ├── tests/user_image.rs       U1  synthetic user executable checks
 │   ├── tests/memory_map.rs       B1  public API cases and reference page scan
 │   ├── Cargo.toml                B1  freestanding kernel binary
 │   ├── build.rs                 B1  guest-only linker arguments
@@ -40,6 +41,7 @@ krs/
 │       │   ├── traps.rs          U1  interrupts and exceptions
 │       │   └── syscall.rs        U1  user entry and return
 │       ├── memory/frames.rs      U1  physical frame ownership
+│       ├── process/image.rs      U1  user ELF validation before allocation
 │       ├── process.rs            U1  image loading and address spaces
 │       ├── trace.rs              U1  bounded test events and guest timestamps
 │       ├── scheduler.rs          U1  preemption and wakeups

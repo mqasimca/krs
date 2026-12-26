@@ -58,7 +58,8 @@ assertions. Always check the recorded event before assigning blame.
 | --- | --- | --- |
 | B1-MAP | Input ranges and validation outcome | `boot/handoff.rs` for numeric inputs, `memory/map.rs` for intervals and `boot/limine.rs` for guest reads |
 | B1-BOOT | QMP reason, boot marker count and guest exit | `tools/b1/monitor.py`, `tools/b1/verdict.py` then `main.rs` |
-| U1-MEM, U1-LOAD | Frame owner and effective page permissions | `process.rs`, `memory/frames.rs`, `arch/x86_64/paging.rs` |
+| U1-LOAD | ELF header, segment bounds, entry and page overlap | `process/image.rs` and `kernel/tests/user_image.rs` |
+| U1-MEM | Frame owner and effective page permissions | `process.rs`, `memory/frames.rs`, `arch/x86_64/paging.rs` |
 | U1-PAGING | Frame aliases, invalidation and access after reuse | `arch/x86_64/paging.rs` and `memory/frames.rs` |
 | U1-STATE, U1-ABI | Entry registers, stack owner, saved privilege, trap, return state and clock samples | `arch/x86_64/traps.rs` and `arch/x86_64/syscall.rs` |
 | U1-CPU, U1-TRACE | Wakeup versus authenticated tick | `scheduler.rs` and `trace.rs` |

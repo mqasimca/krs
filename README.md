@@ -27,7 +27,7 @@ starts Echo and Heartbeat. The client, Probe, sends a request that triggers
 an Echo crash. The supervisor starts a fresh instance while Heartbeat
 reports its own progress.
 
-> **B1 verified locally** · KRS boots in QEMU and checks the Limine memory map. There is no plugin SDK or benchmark result yet.
+> **B1 verified locally · U1 in progress** · KRS boots in QEMU and checks the Limine memory map. There is no plugin SDK or benchmark result yet.
 
 ## What would count as success?
 
@@ -119,3 +119,6 @@ A passing run requires one `KRS_BOOT_OK` serial line, a QMP guest
 shutdown and exit 33. The runner prints a JSON result and the location
 of the saved evidence. Try `reset-after-marker` to see why the marker
 alone cannot prove a successful boot.
+
+For [U1](docs/roadmap.md#u1), run `cargo test --locked --test user_image`
+to check user ELF layouts. The kernel does not yet enter user mode.

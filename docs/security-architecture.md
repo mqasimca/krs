@@ -68,6 +68,26 @@ implement and measure the isolation boundary itself.
    Keep Heartbeat running. A kernel or supervisor fault ends the trial.
    Record the failure before starting a fresh VM for the next trial.
 
+## U1 image profile
+
+The [host validator](../kernel/src/process/image.rs) accepts static
+little-endian x86_64 ELF64 executables with 1–16 program headers.
+Load segments must be in ascending virtual address order with read-only,
+read-execute or read-write permissions. Allow at most one optional
+read-write `PT_GNU_STACK` declaration. Reject all other header types.
+A valid entry must lie in file-backed executable bytes.
+
+The initial fixture reserves the first 64 KiB and permits load ranges
+in `[0x10000, 0x7ffef000)`. The next 4 KiB is a guard below a 64 KiB
+stack ending at 2 GiB. These are provisional limits for the first user
+linker script. The validator reserves addresses only. No pages are mapped.
+
+For example, text ending at `0x400400` and writable data beginning there
+share a 4 KiB page. Reject this layout even though their byte ranges are
+disjoint. Moving the data to `0x401000` with a matching file offset
+resolves the conflict. Reuse the validated immutable bytes when the
+guest loader is implemented.
+
 ## Before user entry
 
 B1 can run entirely on the bootloader's mappings. U1 must establish its own
