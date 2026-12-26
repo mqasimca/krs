@@ -17,7 +17,23 @@ use krs_kernel::{
     memory::frames::Space::{self, Echo, Probe, Probe2},
 };
 
+pub(super) static mut MAP: Option<ipc::FrameMap> = None;
+static mut PEAK: usize = 0;
 static mut ENDPOINT: Endpoint = Endpoint::new();
+
+/// # Safety
+/// Called between transactions with IF clear on the sole CPU.
+pub(super) unsafe fn audit() -> ipc::Usage {
+    // SAFETY: No live endpoint borrow or concurrent map/peak update.
+    unsafe {
+        let map = &raw const MAP;
+        let endpoint = &raw const ENDPOINT;
+        let map = (&*map).as_ref().unwrap_or_else(|| serial::exit(0x12));
+        let usage = (*endpoint).usage(map).unwrap_or_else(|| serial::exit(0x12));
+        PEAK = PEAK.max(usage.pinned().len());
+        usage
+    }
+}
 
 /// # Safety
 /// The only CPU has stopped Probe and cannot be interrupted by IPC.
@@ -25,6 +41,22 @@ pub(super) unsafe fn retire() {
     let endpoint = &raw mut ENDPOINT;
     // SAFETY: No transaction can hold a reference after its syscall returns.
     unsafe {
+        // Check before exit can mask a leaked call by cancelling it.
+        let expected = if cfg!(any(
+            feature = "i1-queue",
+            feature = "i1-wait",
+            feature = "i1-rxtime",
+            feature = "i1-timeout"
+        )) {
+            1
+        } else {
+            2
+        };
+        if audit() != ipc::Usage::default() || PEAK != expected {
+            serial::exit(0x12);
+        }
+        MAP = None;
+        serial::emit(b"KRS_IPC_DRAINED\n");
         (*endpoint).exit(First);
         (*endpoint).exit(Second);
     }

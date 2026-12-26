@@ -106,7 +106,7 @@ python3 -B tools/b1/run.py u1-memory --verify tools/b1/reviewed.json
 For user entry, also install GNU binutils for x86_64 and run these checks.
 
 ```sh
-cargo test --locked --test user_image --test user_entry --test lifecycle --test ipc --test waiters --test wait_model
+cargo test --locked --test user_image --test user_entry --test lifecycle --test ipc --test ipc_resources --test waiters --test wait_model
 for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade u1-clock u1-return u1-rollback u1-guard u1-kguard u1-ist u1-stacks i1-echo i1-queue i1-wait i1-rxtime i1-timeout i1-death; do
     cargo clippy --locked --target x86_64-unknown-none --features "$variant" --bin krs-kernel -- -D warnings || exit $?
     python3 -B tools/b1/run.py "$variant" --verify tools/b1/reviewed.json || exit $?

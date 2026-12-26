@@ -95,6 +95,7 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
         // SAFETY: Checked current CR3, frame and user privilege. IF clear.
         unsafe {
             let target = super::ipc::interrupt(owner, saved, observed);
+            super::ipc::audit();
             return resume(target, roots, phase);
         }
     }
@@ -186,7 +187,10 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
             // clear and the mappings cannot change during the transaction.
             let target = unsafe { super::ipc::invoke(owner, saved, roots) };
             // SAFETY: IF remains clear and only initialized frames are selected.
-            return unsafe { resume(target, roots, phase) };
+            return unsafe {
+                super::ipc::audit();
+                resume(target, roots, phase)
+            };
         }
         Event::Unknown => {
             if owner == Probe {

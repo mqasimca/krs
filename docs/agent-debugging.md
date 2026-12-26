@@ -66,7 +66,7 @@ assertions. Always check the recorded event before assigning blame.
 | U1-CPU, U1-TRACE | Wakeup versus authenticated tick | `arch/x86_64/users/dispatch.rs` and `process/entry.rs` |
 | I1-COPY | First rejected page and whether any bytes changed | `ipc/buffers.rs`, `arch/x86_64/users/ipc.rs` and `user/client.S` |
 | I1-QUEUE, I1-REPLY | Queue depth, deadline, call identity and terminal transition | `ipc.rs`, `user/race_client.S` and `user/race_echo.S` |
-| I1-RACE, I1-SLOTS | Waiter registration, call and queue ownership, pin and slot counts | `ipc/waiter.rs`, `arch/x86_64/users/ipc.rs`, `kernel/tests/wait_model.rs` and `kernel/tests/ipc.rs` |
+| I1-RACE, I1-SLOTS | Waiter registration, call and queue ownership, pin and slot counts | `ipc/waiter.rs`, `ipc/resources.rs`, `arch/x86_64/users/ipc.rs`, `kernel/tests/wait_model.rs` and `kernel/tests/ipc_resources.rs` |
 | R1-GRANT, R1-CEILING | Requested rights versus installed grant | `handles.rs` and `services/supervisor/src/main.rs` |
 | R1-IMAGE | Validation stage and rejected field | `tools/xtask/src/manifest.rs` then `process.rs` |
 | R1-REUSE | Endpoint invalidation before slot reuse | `fault.rs` and `handles.rs` |

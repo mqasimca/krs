@@ -256,7 +256,36 @@ the destination under one exclusive borrow with interrupts masked.
 A committed wake stays available until taken. The two timer cases use
 local APIC interrupts to sample HPET against a 50 ms deadline. The death
 case stops Echo and retains its frames until shutdown. Replacement and
-reuse of the dead service belong to R1. See [I1 status](roadmap.md#i1).
+reuse of the dead service in QEMU belong to R1. See [I1 status](roadmap.md#i1).
+
+### IPC resource accounting
+
+At launch the [frame map](../kernel/src/ipc/resources.rs) records the
+physical bases of writable stack pages and Probe’s scratch page. The
+fixed mappings stay private and immutable throughout IPC. Each live call,
+blocked receive or successful receive awaiting pickup holds its destination
+through its slot. A 64-byte destination pins one or two frames even for
+an empty reply. The maximum is six frames across two calls and one wake.
+The adapter completes copies under interrupt exclusion before auditing
+the slots or switching tasks.
+
+The guest checks usage after each IPC syscall and relevant interrupt.
+It requires a peak of two pinned frames for `i1-echo` and `i1-death` and
+one for the other fixtures. It emits `KRS_IPC_DRAINED` only after checking
+that queue entries, reply rights, logical deadlines, pending completions
+and pins are all zero, before client exit could cancel outstanding work.
+A missing mapping or failed check stops the guest. This accounting depends
+on static mappings. Dynamic remapping would require synchronization with
+the frame allocator.
+
+The [host tests](../kernel/tests/ipc_resources.rs) reuse an endpoint and
+both client slots after death. The trusted launch transition refuses reuse
+until old completions are drained. It issues a new local grant from the
+same checked sequence as reply rights. Old call, receive, close and reply
+handles are stale. Exhaustion returns `NoSpace`. Separate cases reassign
+both physical pages of a reply buffer to another caller after reply,
+timeout, caller exit or service death. The old right cannot authorize a
+copy or release the new caller’s pins.
 
 ## Rules the kernel must enforce
 
@@ -388,8 +417,12 @@ witness `Check → Send(First) → Register → Switch`. It compares the endpoin
 with an independent oracle over 7,560 orders of an advisory check,
 registration, switch, two arrivals, two ordered clock steps, one reply
 attempt and death. The receive expires at step one and calls at step two.
-Separate tests reuse each caller's slot once. The enumeration excludes
-repeated receives, task identity reuse, physical pins and SMP.
+Each schedule runs from a fresh launch and after one joint reuse of the
+endpoint and both clients, for 15,120 replays. The oracle checks slot
+counts and physical pin identities after each transition. Reused runs
+also inject stale operations and repeat expiry at the current time.
+The model excludes independent process restarts, repeated receives
+within a schedule and SMP.
 
 Repeat for the supervisor's [combined wait](syscall-abi.md#acceptance-and-open-decisions)
 at R1 and for any [faster IPC path](performance.md#where-to-spend-the-first-engineering-effort).

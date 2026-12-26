@@ -95,6 +95,8 @@ cannot affect a call or grant. Omit both reporting operations outside tests.
   destination mapped until completion or cancellation. Keep a blocked
   receive destination stable until delivery or cancellation as well.
   A rejected range must leave every destination byte unchanged.
+  The [fixed I1 fixtures](architecture.md#ipc-resource-accounting) track
+  pins for the full capacity through the owning call or receive slot.
 - Handle zero means no grant. All other handles are process-local and opaque.
   A lookup grant installs a fresh call-only handle in the caller. The
   supervisor retains its own authority. Echo must pass zero for a grant.

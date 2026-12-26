@@ -105,7 +105,7 @@ class Boot(unittest.TestCase):
     def test_echo_requires_delivery_and_later_heartbeat(self):
         data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
         serial = (b"KRS_HEARTBEAT_1\nKRS_PROBE_CLOCK\nKRS_IPC_EMPTY\nKRS_IPC_STALE\nKRS_IPC_64\n"
-                  b"KRS_IPC_CLOSED\nKRS_PROBE_GUARD_PF\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\nKRS_BOOT_OK\n")
+                  b"KRS_IPC_CLOSED\nKRS_IPC_DRAINED\nKRS_PROBE_GUARD_PF\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\nKRS_BOOT_OK\n")
         self.assertEqual(classify("i1-echo", data, serial)[1], "passed")
         for marker in serial.splitlines(keepends=True):
             self.assertEqual(classify("i1-echo", data, serial.replace(marker, b""))[1], "failed")
@@ -130,7 +130,7 @@ class Boot(unittest.TestCase):
             ("i1-timeout", "PROBE_CLOCK CALL_TIMER IPC_STALE REPLY_FIRST IPC_CLOSED"),
             ("i1-death", "FIRST_DELIVERED SECOND_QUEUED ECHO_GUARD SECOND_PEER_DIED FIRST_PEER_DIED"),
         ]:
-            markers = ("HEARTBEAT_1 " + sequence + " PROBE_GUARD_PF PROBE_RECLAIMED HEARTBEAT_2 BOOT_OK").split()
+            markers = ("HEARTBEAT_1 " + sequence + " IPC_DRAINED PROBE_GUARD_PF PROBE_RECLAIMED HEARTBEAT_2 BOOT_OK").split()
             lines = [f"KRS_{marker}\n".encode() for marker in markers]
             self.assertEqual(classify(variant, data, b"".join(lines))[1], "passed")
             for index in range(len(lines)):

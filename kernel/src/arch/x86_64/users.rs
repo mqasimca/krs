@@ -202,6 +202,12 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
         Ok(())
     })
     .ok()?;
+    #[cfg(feature = "i1-echo")]
+    // SAFETY: All writable IPC mappings are final. No user entry or
+    // interrupt is possible before the launch ledger has been installed.
+    unsafe {
+        ipc::MAP = Some(krs_kernel::ipc::FrameMap::capture(&mut vm, TWO).ok()?);
+    }
     let live = vm.finish_users(pdpt).ok()?;
     let roots = live.roots();
     // SAFETY: No task or interrupt can access the ledger before entry.

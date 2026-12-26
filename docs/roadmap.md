@@ -94,8 +94,11 @@ The [race fixtures](architecture.md#echo-fixture)
 exercise two isolated clients, saturation, blocked receive, timer-driven
 cancellation, stale replies and Echo death. The [host tests](../kernel/tests/ipc.rs)
 also exercise slot exhaustion and caller exit. The [wait model](../kernel/tests/wait_model.rs)
-checks 7,560 schedules. Full exploration with identity reuse, physical
-pin accounting and a general scheduler remain open.
+checks 7,560 schedules twice, on fresh and reused identities.
+[Resource checks](architecture.md#ipc-resource-accounting) cover physical
+pin ownership, terminal cleanup and frame reassignment. The I1 fixtures
+use fixed single-CPU schedules. Live service replacement and lookup grants
+remain R1 work.
 
 **Acceptance criteria.** Give Probe a call handle at launch.
 Exercise empty and maximum-size payloads, an oversized message, an invalid

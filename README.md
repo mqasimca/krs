@@ -136,12 +136,15 @@ advanced and its private data survived cleanup before the second tick.
 The two terminal tests, `u1-kguard` and `u1-ist`, require the expected
 emergency stack label and exit 37. A reset or normal boot fails them.
 
-For a focused [I1](docs/roadmap.md#i1) check, run `cargo test --locked --test ipc --test waiters --test wait_model`
+For a focused [I1](docs/roadmap.md#i1) check, run `cargo test --locked --test ipc --test ipc_resources --test waiters --test wait_model`
 and `python3 -B tools/b1/run.py i1-echo --verify tools/b1/reviewed.json`.
 Probe checks both empty and 64-byte replies, rejected operations and
 revocation. The [five race fixtures](docs/architecture.md#echo-fixture)
 also exercise queue saturation, blocked receive, hardware timer expiry,
-late replies and Echo death with two clients. Echo is a fixed assembly service.
+late replies and Echo death with two clients. Each IPC guest must report
+`KRS_IPC_DRAINED` before cleanup. Host tests also check stale rights after
+[frame and identity reuse](docs/architecture.md#ipc-resource-accounting).
+Echo is a fixed assembly service.
 
 ```sh
 for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade u1-clock u1-return u1-rollback u1-guard u1-kguard u1-ist u1-stacks i1-echo i1-queue i1-wait i1-rxtime i1-timeout i1-death; do

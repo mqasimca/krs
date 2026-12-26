@@ -1,11 +1,13 @@
 //! Replay every order within a fixed one-receive horizon. No endpoint
 //! cloning or access to internal queues. The oracle uses a FIFO of IDs.
+#[path = "support/ipc.rs"]
+mod support;
 use Step::*;
 use krs_kernel::ipc::{
     Client::{self, *},
     Endpoint,
     Error::{self, *},
-    Message,
+    FrameMap, Message, Usage,
 };
 const DEST: u64 = 0x7fff1000;
 
@@ -117,8 +119,50 @@ impl Oracle {
     }
 }
 
-fn replay(steps: &[Step]) {
+struct Layout {
+    map: FrameMap,
+    frames: [[u64; 2]; 3],
+}
+
+impl Layout {
+    fn check(&self, ep: &Endpoint, m: &Oracle, steps: &[Step]) {
+        let usage = ep.usage(&self.map).unwrap();
+        assert_eq!(usage.queued, m.queued.is_some() as usize, "{steps:?}");
+        assert_eq!(usage.replies, m.delivered.is_some() as usize, "{steps:?}");
+        assert_eq!(usage.completions, m.wake.is_some() as usize, "{steps:?}");
+        let mut pins = vec![];
+        for c in [m.queued, m.delivered].into_iter().flatten() {
+            pins.push(self.frames[c as usize][1]);
+        }
+        assert_eq!(usage.timers, pins.len() + m.blocked as usize, "{steps:?}");
+        if m.blocked || matches!(m.wake, Some(Ok(_))) {
+            pins.push(self.frames[2][1]);
+        }
+        assert_eq!(usage.pinned(), pins, "{steps:?}");
+    }
+}
+
+fn previous_launch(ep: &mut Endpoint) -> (u64, u64) {
+    ep.wait(1, DEST, 1, 0).unwrap();
+    for c in [First, Second] {
+        ep.call(c, 1, Message::new(&[42]).unwrap(), DEST, 1, 0)
+            .unwrap();
+    }
+    let stale = ep.take_wake().unwrap().unwrap().right;
+    ep.die(0);
+    for c in [First, Second] {
+        assert_eq!(ep.take_failure(c), Some(PeerDied));
+    }
+    (ep.relaunch().unwrap(), stale)
+}
+
+fn replay(steps: &[Step], layout: &Layout, reuse: bool) {
     let mut ep = Endpoint::new();
+    let (grant, stale) = if reuse {
+        previous_launch(&mut ep)
+    } else {
+        (1, 0)
+    };
     let mut m = Oracle::default();
     let mut switched = false;
     let mut right = None;
@@ -135,7 +179,7 @@ fn replay(steps: &[Step]) {
                     m.blocked = m.delivered.is_none();
                     Ok(m.delivered)
                 };
-                let got = ep.wait(1, DEST, 1, m.now);
+                let got = ep.wait(grant, DEST, 1, m.now);
                 assert_eq!(
                     got.map(|d| d.map(|d| {
                         right = Some(d.right);
@@ -148,7 +192,11 @@ fn replay(steps: &[Step]) {
             Switch => switched = true,
             Send(c) => {
                 let msg = Message::new(&[c as u8]).unwrap();
-                assert_eq!(ep.call(c, 1, msg, DEST, 2, m.now), m.send(c), "{steps:?}");
+                assert_eq!(
+                    ep.call(c, grant, msg, DEST, 2, m.now),
+                    m.send(c),
+                    "{steps:?}"
+                );
             }
             Tick | Deadline => {
                 m.now += 1;
@@ -167,6 +215,18 @@ fn replay(steps: &[Step]) {
                     assert_eq!(ep.reply(r, 0, m.now), Err(StaleHandle));
                 }
             }
+        }
+        if reuse {
+            // A delayed interrupt samples current time. An old right or
+            // grant must not consume the new call or its pending wake.
+            let before = ep.usage(&layout.map);
+            ep.expire(m.now);
+            assert_eq!(ep.reply(stale, 0, m.now), Err(StaleHandle));
+            assert_eq!(ep.receive(1, 3, m.now), Err(StaleHandle));
+            for c in [First, Second] {
+                assert_eq!(ep.close(c, 1), Err(StaleHandle));
+            }
+            assert_eq!(ep.usage(&layout.map), before, "{steps:?}");
         }
         if switched {
             let wake = ep.take_wake().map(|w| {
@@ -187,11 +247,15 @@ fn replay(steps: &[Step]) {
             assert_eq!(ep.take_failure(c), m.failed[c as usize].take(), "{steps:?}");
             assert_eq!(ep.take_failure(c), None);
         }
+        layout.check(&ep, &m, steps);
     }
+    assert_eq!(ep.usage(&layout.map), Some(Usage::default()));
 }
 
 #[test]
 fn timer_and_death_on_both_sides_of_registration_and_switch() {
+    let (map, frames, _) = support::mappings(true);
+    let layout = Layout { map, frames };
     let mut count = 0;
     orders(
         &mut vec![],
@@ -207,7 +271,8 @@ fn timer_and_death_on_both_sides_of_registration_and_switch() {
             Death,
         ],
         &mut |steps| {
-            replay(steps);
+            replay(steps, &layout, false);
+            replay(steps, &layout, true);
             count += 1
         },
     );

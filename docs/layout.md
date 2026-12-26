@@ -25,6 +25,8 @@ krs/
 │   ├── tests/boot_handoff.rs     B1  numeric handoff fixtures
 │   ├── tests/address_spaces.rs   U1  frame and page-table fixtures
 │   ├── tests/ipc.rs              I1  endpoint and buffer cases
+│   ├── tests/ipc_resources.rs    I1  ownership and grant reuse
+│   ├── tests/support/ipc.rs      I1  discontiguous physical page fixtures
 │   ├── tests/waiters.rs          I1  delivery and deadline boundaries
 │   ├── tests/wait_model.rs       I1  bounded race schedules
 │   ├── tests/lifecycle.rs        U1  clock, staging and cleanup
@@ -64,6 +66,7 @@ krs/
 │       ├── handles.rs            I1  object rights and lifetime
 │       ├── ipc.rs                I1  calls, replies and cancellation
 │       ├── ipc/buffers.rs        I1  private ranges and snapshots
+│       ├── ipc/resources.rs      I1  destination pins, counts and relaunch
 │       ├── ipc/waiter.rs         I1  receive registration and wakeup
 │       └── fault.rs              R1  child termination and notification
 ├── crates/

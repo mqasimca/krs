@@ -1,10 +1,12 @@
 //! Bounded Echo endpoint. The adapter supplies authenticated identities,
 //! stable mappings and the monotonically sampled time under IF exclusion.
 mod buffers;
+mod resources;
 mod waiter;
 use crate::memory::frames::Space;
 use Error::*;
 pub use buffers::{Message, buffers, destination, source};
+pub use resources::{FrameMap, Usage};
 pub use waiter::Delivery;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,13 +54,14 @@ struct Call {
     right: u64,
 }
 
-/// Handle 1 is local to each task. Only Echo can receive and use
-/// generation-specific reply handles, which always start above 1.
+/// Launch handles are task-local. Only Echo can receive and use
+/// generation-specific reply handles. The first launch uses handle 1.
 pub struct Endpoint {
     wait: Option<waiter::Wait>,
     wake: Option<Result<Delivery, Error>>,
     alive: bool,
     grants: [bool; 2],
+    launch: u64,
     last: u64,
     queued: Option<Call>,
     delivered: Option<Call>,
@@ -78,6 +81,7 @@ impl Endpoint {
             wake: None,
             alive: true,
             grants: [true; 2],
+            launch: 1,
             last: 1,
             queued: None,
             delivered: None,
@@ -95,7 +99,7 @@ impl Endpoint {
         now: u64,
     ) -> Result<(), Error> {
         self.expire(now);
-        if !self.alive || handle != 1 || !self.grants[caller as usize] {
+        if !self.alive || handle != self.launch || !self.grants[caller as usize] {
             return Err(StaleHandle);
         }
         if deadline == u64::MAX {
@@ -141,7 +145,7 @@ impl Endpoint {
         now: u64,
     ) -> Result<(Message, u64), Error> {
         self.expire(now);
-        if !self.alive || handle != 1 {
+        if !self.alive || handle != self.launch {
             return Err(StaleHandle);
         }
         if deadline <= now {
@@ -179,7 +183,7 @@ impl Endpoint {
 
     pub fn close(&mut self, caller: Client, handle: u64) -> Result<(), Error> {
         let grant = &mut self.grants[caller as usize];
-        if handle != 1 || !*grant {
+        if handle != self.launch || !*grant {
             return Err(StaleHandle);
         }
         *grant = false;
@@ -230,11 +234,13 @@ mod tests {
     #[test]
     fn reply_generation_cannot_wrap_into_a_live_handle() {
         let mut ep = Endpoint::new();
-        ep.last = u64::MAX;
+        ep.last = u64::MAX - 1;
+        ep.die(0);
+        assert_eq!(ep.relaunch(), Ok(u64::MAX));
         assert_eq!(
             ep.call(
                 Client::First,
-                1,
+                u64::MAX,
                 Message::new(&[]).unwrap(),
                 0x7fff0000,
                 10,
@@ -243,5 +249,7 @@ mod tests {
             Err(NoSpace)
         );
         assert!(ep.queued.is_none());
+        ep.die(1);
+        assert_eq!(ep.relaunch(), Err(NoSpace));
     }
 }
