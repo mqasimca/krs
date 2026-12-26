@@ -27,7 +27,7 @@ starts Echo and Heartbeat. The client, Probe, sends a request that triggers
 an Echo crash. The supervisor starts a fresh instance while Heartbeat
 reports its own progress.
 
-> **B1 verified locally · U1 in progress** · KRS boots in QEMU and checks the Limine memory map. There is no plugin SDK or benchmark result yet.
+> **B1 verified locally · U1 in progress** · KRS boots in QEMU and resumes Heartbeat after a Ring 3 Probe faults or spins. There is no plugin SDK or benchmark result yet.
 
 ## What would count as success?
 
@@ -123,9 +123,19 @@ alone cannot prove a successful boot.
 For [U1](docs/roadmap.md#u1), run `cargo test --locked --test user_image`
 to check user ELF layouts. The [memory probe](docs/architecture.md#private-frame-and-page-table-probe)
 switches between two page-table roots in QEMU, checks zeroing on reuse
-and remaps a virtual address. The kernel stays in supervisor mode.
+and remaps a virtual address. This probe runs entirely in supervisor mode.
 
 ```sh
 cargo test --locked --test address_spaces
 python3 -B tools/b1/run.py u1-memory
+```
+
+With GNU binutils for x86_64, run the [Ring 3 tests](docs/architecture.md#ring-3-fixtures).
+Each boot must show two Heartbeat ticks separated by the expected Probe
+fault or timer interrupt. The kernel then reports boot success and exits.
+
+```sh
+for variant in u1-kernel u1-foreign u1-readonly u1-spin; do
+    python3 -B tools/b1/run.py "$variant" --verify tools/b1/reviewed.json || exit $?
+done
 ```

@@ -19,6 +19,12 @@ RESET = b"KRS_INJECT_RESET\n"
 PANIC = b"KRS_PANIC\n"
 HANG = b"KRS_INJECT_HANG\n"
 EXPECTED = {
+    **{name: ("guest-shutdown", b"KRS_HEARTBEAT_1\nKRS_PROBE_" + marker
+              + b"\nKRS_HEARTBEAT_2\n" + OK, 33)
+       for name, marker in (("u1-kernel", b"KERNEL_READ_PF"),
+                            ("u1-foreign", b"FOREIGN_READ_PF"),
+                            ("u1-readonly", b"READONLY_WRITE_PF"),
+                            ("u1-spin", b"PREEMPTED"))},
     "u1-memory": ("guest-shutdown", b"KRS_U1_ROOTS_OK\nKRS_U1_REUSE_OK\nKRS_U1_REMAP_OK\n" + OK, 33),
     "normal": ("guest-shutdown", OK, 33),
     "panic": ("panic", b"KRS_INJECT_PANIC\n" + PANIC, 35),

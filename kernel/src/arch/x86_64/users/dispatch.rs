@@ -1,0 +1,130 @@
+//! Interrupt gates mask IF through selection and the final iretq.
+use super::{APIC, top, traps};
+use crate::serial;
+use krs_kernel::{
+    memory::frames::Space::{self, Heartbeat, Probe},
+    process::entry::{Event, Phase, Trap, event},
+};
+
+pub(super) static mut ROOTS: [u64; 2] = [0; 2];
+static mut PHASE: Phase = Phase::Start;
+
+#[repr(C)]
+pub(super) struct Frame {
+    regs: [u64; 15],
+    trap: Trap,
+}
+const _: () = assert!(size_of::<Frame>() == 176);
+
+// SysV returns these two integer words in RAX and RDX.
+#[repr(C)]
+pub(super) struct Resume {
+    stack: *mut Frame,
+    root: u64,
+}
+
+pub(super) fn frame(owner: Space) -> *mut Frame {
+    (top(owner as usize) - size_of::<Frame>() as u64) as *mut Frame
+}
+
+/// # Safety
+/// Initialize only while the thread's kernel stack is unused.
+pub(super) unsafe fn prepare(owner: Space, trap: Trap) {
+    // SAFETY: Aligned frame at the top of the exclusive 16 KiB stack.
+    unsafe {
+        frame(owner).write(Frame {
+            regs: [0; 15],
+            trap,
+        });
+    }
+}
+
+fn fail() -> ! {
+    serial::emit(b"KRS_UNEXPECTED_TRAP\n");
+    serial::exit(0x12)
+}
+
+fn apic(offset: u64, value: u32) {
+    // SAFETY: Spin-only supervisor UC page at the checked xAPIC base.
+    // All callers use aligned, writable 32-bit local APIC registers.
+    unsafe {
+        ((APIC + offset) as *mut u32).write_volatile(value);
+    }
+}
+
+/// # Safety
+/// Called exclusively by the assembly interrupt path on the single CPU.
+/// NMI and double fault are terminal and never touch dispatch state.
+pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
+    let (root, address): (u64, u64);
+    // SAFETY: CPL0 and IF clear. Capture CR2 before any device access.
+    let (roots, phase) = unsafe {
+        core::arch::asm!("mov {}, cr3","mov {}, cr2",out(reg) root,out(reg) address);
+        (ROOTS, PHASE)
+    };
+    let Some(owner) = [Probe, Heartbeat]
+        .into_iter()
+        .find(|&s| roots[s as usize] == root && stack == frame(s))
+    else {
+        fail()
+    };
+    // SAFETY: Matched the exact RSP0 frame, initialized by the CPU and
+    // save stub. The Rust call stack grows below this frame.
+    let saved = unsafe { &mut *stack };
+    let observed = event(owner, saved.trap, address, saved.regs[0]);
+    let Some(next) = phase.advance(observed, saved.regs[11]) else {
+        fail()
+    };
+    let target = match observed {
+        Event::Tick if next == Phase::Complete => {
+            serial::emit(b"KRS_HEARTBEAT_2\nKRS_BOOT_OK\n");
+            serial::exit(0x10)
+        }
+        Event::Tick => {
+            serial::emit(b"KRS_HEARTBEAT_1\n");
+            if cfg!(feature = "u1-spin") {
+                apic(0xf0, 0x1ff);
+                apic(0x3e0, 3);
+                apic(0x320, 32);
+                apic(0x380, 1_000_000);
+            }
+            Probe
+        }
+        Event::Denied => Probe,
+        Event::KernelRead => {
+            serial::emit(b"KRS_PROBE_KERNEL_READ_PF\n");
+            Heartbeat
+        }
+        Event::ForeignRead => {
+            serial::emit(b"KRS_PROBE_FOREIGN_READ_PF\n");
+            Heartbeat
+        }
+        Event::ReadOnlyWrite => {
+            serial::emit(b"KRS_PROBE_READONLY_WRITE_PF\n");
+            Heartbeat
+        }
+        Event::Timer if cfg!(feature = "u1-spin") => {
+            apic(0xb0, 0);
+            serial::emit(b"KRS_PROBE_PREEMPTED\n");
+            Heartbeat
+        }
+        _ => fail(),
+    };
+    saved.regs[0] = if observed == Event::Denied { 4 } else { 0 };
+    saved.regs[2] = 0;
+    saved.regs[10] = 0;
+    let stack = frame(target);
+    // SAFETY: Both frames were initialized before entry and remain on
+    // distinct supervisor stacks. Commit RSP0 while IF remains clear.
+    unsafe {
+        if !(*stack).trap.resumable() {
+            fail();
+        }
+        PHASE = next;
+        traps::select(top(target as usize));
+    }
+    Resume {
+        stack,
+        root: roots[target as usize],
+    }
+}

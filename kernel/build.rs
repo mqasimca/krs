@@ -1,8 +1,52 @@
 fn main() {
     println!("cargo::rerun-if-changed=linker.ld");
     if std::env::var("TARGET").as_deref() == Ok("x86_64-unknown-none") {
+        if std::env::var_os("CARGO_FEATURE_U1_USERS").is_some() {
+            build_users();
+        }
         let root = env!("CARGO_MANIFEST_DIR");
         println!("cargo::rustc-link-arg-bin=krs-kernel=-T{root}/linker.ld");
         println!("cargo::rustc-link-arg-bin=krs-kernel=--no-pie");
+    }
+}
+
+fn build_users() {
+    use std::{env, process::Command};
+    println!("cargo::rerun-if-changed=src/user");
+    let out = env::var("OUT_DIR").unwrap();
+    let variants: Vec<_> = ["KERNEL", "FOREIGN", "READONLY", "SPIN"]
+        .into_iter()
+        .filter(|name| env::var_os(format!("CARGO_FEATURE_U1_{name}")).is_some())
+        .collect();
+    assert!(variants.len() <= 1, "select one U1 stimulus");
+    for name in ["heartbeat", "probe"] {
+        let obj = format!("{out}/{name}.o");
+        let mut assembler = Command::new("as");
+        if let Some(variant) = variants.first() {
+            assembler.args(["--defsym", &format!("{variant}=1")]);
+        }
+        assert!(
+            assembler
+                .args(["--64", "-o", &obj, &format!("src/user/{name}.S")])
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert!(
+            Command::new("ld")
+                .args([
+                    "-nostdlib",
+                    "-static",
+                    "--build-id=none",
+                    "-T",
+                    "src/user/user.ld",
+                    "-o",
+                    &format!("{out}/{name}.elf"),
+                    &obj
+                ])
+                .status()
+                .unwrap()
+                .success()
+        );
     }
 }

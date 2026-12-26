@@ -4,8 +4,8 @@
 
 This table owns milestone status. Each row depends on the previous row.
 The B1 kernel boots under the [local QEMU profile](boot.md#local-boot-checks).
-U1 has host-side executable validation and a supervisor-mode memory
-probe in QEMU. User execution remains planned.
+U1 runs two fixed user executables in QEMU. The [Ring 3 fixtures](architecture.md#ring-3-fixtures)
+check three page faults and timer preemption in separate boots.
 
 | ID | Status | Deliverable | Evidence required to close |
 | --- | --- | --- | --- |
@@ -59,18 +59,19 @@ first. Reuse the same lifecycle checks for every guest milestone.
 The [U1-LOAD tests](../kernel/tests/user_image.rs) cover the
 [initial image profile](security-architecture.md#u1-image-profile) on
 the host. Run `cargo test --locked --test user_image`. The validator
-checks the complete image before any allocation. Integrating the loader,
-checking for leaked frames and running user processes in QEMU remain open.
+checks both images before allocating user frames. Guest launch supports
+one RX segment per image. Reclamation after failed launch remains open.
 
 The [memory probe](architecture.md#private-frame-and-page-table-probe)
 covers frame separation, zeroing and remapping under real CR3 switches.
 The [host fixtures](../kernel/tests/address_spaces.rs) inspect table bytes,
-rejection and reclamation. U1-MEM and U1-PAGING still need user-mode
-fault evidence, including a foreign read and a write after downgrade.
+rejection and reclamation. U1-MEM now includes a user-mode foreign read.
+U1-PAGING still needs a cached writable translation followed by a live
+downgrade. The current read-only test seals text before first use.
 
 **Cross the privilege boundary.** Use a fixed kernel launch list for Probe
-and Heartbeat until R1. Review the [ABI draft](syscall-abi.md) and
-resolve its U1 entry questions before writing entry code.
+and Heartbeat until R1. The [ABI draft](syscall-abi.md) describes the
+implemented tick subset and outstanding U1 checks.
 Demonstrate timer preemption with a spinning Probe. In separate runs attempt
 a kernel-page read and a write to a read-only page from user mode. Record
 the offending process and fault kind. Heartbeat must advance after each

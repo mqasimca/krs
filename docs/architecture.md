@@ -122,10 +122,41 @@ masked. The bootloader's direct map remains accessible to the kernel.
 The [runner](../tools/b1/verdict.py) requires these lines in order followed
 by the ordinary boot marker, QMP shutdown and exit 33. Run the
 [host and guest checks](../AGENTS.md#checks-available-now) for changes.
-These are supervisor reads. The guest has no user executables, user fault
-handler or active mapping edits. Before user entry, replace the borrowed
-kernel mappings, remove writable aliases to executable frames and run the
-[privilege tests](security-architecture.md#before-user-entry).
+These supervisor reads run separately from the user-mode tests.
+
+## Ring 3 fixtures
+
+The [launcher](../kernel/src/arch/x86_64/users.rs) requests the image base
+from Limine. It validates two embedded static ELFs for [Probe](../kernel/src/user/probe.S) and [Heartbeat](../kernel/src/user/heartbeat.S)
+and uses 64 private frames for the two roots, tables and user pages. Each
+task gets RX text at `0x400000` and a 64 KiB RW/NX stack ending at
+`0x80000000` above an unmapped guard. Only Heartbeat maps `0x600000`.
+Both roots share a supervisor subtree for the kernel image with separate
+RX, R/NX and RW/NX pages and no direct map. The spin guest also maps the
+local APIC. The switch requires WP and NXE, with PCID and PGE off.
+
+Heartbeat writes its stack and private page and calls `tick` with a
+counter of one. The [dispatcher](../kernel/src/arch/x86_64/users/dispatch.rs)
+identifies the caller by CR3 and exact kernel stack frame. Only Heartbeat
+can emit ticks. In each fault run Probe first tries the same call and
+must receive status 4. The [state machine](../kernel/src/process/entry.rs)
+requires that denial before accepting a user page fault.
+
+| Guest | Required evidence between the two ticks |
+| --- | --- |
+| `u1-kernel` | Probe reads `0xffffffff80000000`, page fault code 5 |
+| `u1-foreign` | Probe reads `0x600000`, page fault code 4 |
+| `u1-readonly` | Probe writes its RX text at `0x400000`, page fault code 7 |
+| `u1-spin` | A one-shot local APIC interrupt catches Probe with a nonzero loop counter and no syscall |
+
+The kernel checks the vector, saved privilege and fault address before
+reporting a fault. It stops scheduling Probe and keeps its frames until
+shutdown. The original Heartbeat frame resumes, checks the return values,
+saved register, stack and private word, then increments its counter.
+The runner requires the exact ordered markers, QMP shutdown and exit 33.
+An unexpected trap fails the guest. This fixed sequence leaves general
+scheduling, live permission changes, teardown and the remaining
+[privilege tests](security-architecture.md#before-user-entry) open.
 
 ## Rules the kernel must enforce
 

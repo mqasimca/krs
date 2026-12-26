@@ -199,3 +199,34 @@ fn releasing_one_space_preserves_the_other_and_denies_old_access() {
     vm.destroy(Heartbeat);
     assert_eq!(vm.available(), 11);
 }
+
+#[test]
+fn final_roots_drop_boot_aliases_and_seal_both_text_pages() {
+    let mut ram = Box::new([[0; 512]; 10]);
+    let region = Region::select(&[usable(10)], &[]).unwrap();
+    let mut vm = region.attach(&mut ram);
+    for space in [Probe, Heartbeat] {
+        vm.map_zeroed(space, VA, ReadWrite).unwrap();
+        vm.prepare_root(space, &[u64::MAX; 256]).unwrap();
+    }
+    assert_eq!(vm.finish_users(0x300000), Ok([BASE, BASE + 5 * PAGE]));
+    for root in [0, 5] {
+        assert_eq!(ram[root][256..511], [0; 255]);
+        assert_eq!(ram[root][511], 0x300003);
+        assert_eq!(ram[root + 3][0], BASE + (root as u64 + 4) * PAGE + 5);
+    }
+}
+
+#[test]
+fn reject_bad_kernel_subtrees_and_missing_text() {
+    let mut ram = Box::new([[0; 512]; 10]);
+    for address in [0, 1, BASE, BASE + 9 * PAGE] {
+        let vm = Region::select(&[usable(10)], &[]).unwrap().attach(&mut ram);
+        assert_eq!(vm.finish_users(address), Err(InvalidAddress));
+    }
+    for va in [VA, VA + PAGE] {
+        let mut vm = Region::select(&[usable(10)], &[]).unwrap().attach(&mut ram);
+        vm.map_zeroed(Probe, va, ReadWrite).unwrap();
+        assert_eq!(vm.finish_users(0x300000), Err(Unmapped));
+    }
+}

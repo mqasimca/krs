@@ -38,7 +38,9 @@ def main(variant, review=None):
     directory = Path.home() / ".local/state/krs/runs" / run_id
     directory.mkdir(parents=True)
     print(directory, file=sys.stderr)
-    inputs = dict(run_id=run_id, scenario="U1-MEM" if variant == "u1-memory" else "B1-BOOT", variant=variant, layer="guest")
+    scenario = {"u1-readonly": "U1-PAGING", "u1-spin": "U1-CPU"}.get(
+        variant, "U1-MEM" if variant.startswith("u1-") else "B1-BOOT")
+    inputs = dict(run_id=run_id, scenario=scenario, variant=variant, layer="guest")
     summary = dict(inputs, schema=1, first_violation=None)
     inputs.update(options=OPTIONS, deadline_s=SECONDS, scenario_version=1, seed=None,
                   protocol="877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157", base_revision=6)
@@ -60,7 +62,10 @@ def main(variant, review=None):
         inputs["revision"] = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         inputs.update(build(directory, variant, review))
-        for tool in [qemu, "limine", "rustc", "cargo", "mformat"]:
+        tools = [qemu, "limine", "rustc", "cargo", "mformat"]
+        if variant.startswith("u1-") and variant != "u1-memory":
+            tools.extend(["as", "ld"])
+        for tool in tools:
             inputs[Path(tool).name] = subprocess.check_output(
                 [tool, "--version"], text=True, env=env if tool == qemu else None).splitlines()[0]
         inputs["sha256"].update({p.name: digest(p) for p in

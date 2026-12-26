@@ -89,7 +89,9 @@ QEMU opens a sealed memory file whose bytes were checked after sealing.
 
 The five B1 fixtures reproduced across both builds. The separate
 [U1 memory probe](architecture.md#private-frame-and-page-table-probe)
-uses the same runner and its own reviewed hashes. Selecting the
+and [Ring 3 fixtures](architecture.md#ring-3-fixtures) use the same
+runner with separate reviewed hashes. Ring 3 builds require GNU `as`
+and `ld` for x86_64 and add a Limine executable address request. Selecting the
 panic hashes for a normal image failed before launch. The linked
 [stack review](memory-safety.md#b1-stack-review) covers these exact ELFs.
 For a changed binary, review the linked code and image contents before

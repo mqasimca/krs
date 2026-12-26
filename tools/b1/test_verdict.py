@@ -50,3 +50,14 @@ class Boot(unittest.TestCase):
         self.assertEqual(classify("u1-memory", data, ok)[1], "failed")
         self.assertEqual(classify("normal", data, probe)[1], "failed")
         self.assertEqual(classify("u1-memory", data, probe)[1], "passed")
+
+    def test_ring3_requires_same_witness_before_and_after_the_right_fault(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
+        before = b"KRS_HEARTBEAT_1\n"
+        fault = b"KRS_PROBE_KERNEL_READ_PF\n"
+        after = b"KRS_HEARTBEAT_2\nKRS_BOOT_OK\n"
+        for bad in (fault + after, before + after, before + fault, before + fault + before + after):
+            self.assertEqual(classify("u1-kernel", data, bad)[1], "failed")
+        self.assertEqual(classify("u1-kernel", data, before + fault + after)[1], "passed")
+        for variant in ("u1-foreign", "u1-readonly", "u1-spin"):
+            self.assertEqual(classify(variant, data, before + fault + after)[1], "failed")

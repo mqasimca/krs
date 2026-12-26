@@ -18,6 +18,12 @@ REQUESTS = pack(
 )
 
 
+EXTENDED = REQUESTS[:-16] + pack(
+    "<6Q", 0xC7B1DD30DF4C8B88, 0x0A82E883A194F07B,
+    0x71BA76863CC55F63, 0xB2644A48C516A487, 0, 0,
+) + REQUESTS[-16:]
+
+
 def check(image):
     ident, kind, machine, _, entry, table, _, _, _, stride, count, *_ = HEADER.unpack_from(image)
     if ident[:7] != b"\x7fELF\x02\x01\x01" or (kind, machine) != (2, 62):
@@ -40,10 +46,11 @@ def check(image):
         if flags == 5 and va <= entry < va + size:
             executable = True
         data = image[offset:offset + size]
-        if REQUESTS in data:
-            if flags != 6 or data.index(REQUESTS) % 8 or data.count(REQUESTS) != 1:
-                raise ValueError("invalid request placement")
-            requests.append(offset + data.index(REQUESTS))
+        for expected in (REQUESTS, EXTENDED):
+            if expected in data:
+                if flags != 6 or data.index(expected) % 8 or data.count(expected) != 1:
+                    raise ValueError("invalid request placement")
+                requests.append(offset + data.index(expected))
     if not executable or len(requests) != 1:
         raise ValueError("missing executable entry or unique Limine request block")
     return requests[0]

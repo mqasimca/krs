@@ -39,11 +39,16 @@ krs/
 │       ├── arch/x86_64/
 │       │   ├── serial.rs         B1  serial marker and test exit
 │       │   ├── paging.rs         U1  hardware page-table operations
-│       │   ├── traps.rs          U1  interrupts and exceptions
+│       │   ├── users.rs          U1  fixed Ring 3 launch
+│       │   ├── users/traps.rs    U1  interrupt gates and TSS
+│       │   ├── users/entry.S     U1  save and restore user frames
+│       │   ├── users/dispatch.rs U1  select the next kernel stack
 │       │   └── syscall.rs        U1  user entry and return
 │       ├── memory/paging.rs      U1  private four-level table builder
 │       ├── memory/frames.rs      U1  physical frame ownership
 │       ├── process/image.rs      U1  user ELF validation before allocation
+│       ├── process/entry.rs      U1  trap and transition checks
+│       ├── user/                 U1  two assembly fixtures and linker script
 │       ├── process.rs            U1  image loading and address spaces
 │       ├── trace.rs              U1  bounded test events and guest timestamps
 │       ├── scheduler.rs          U1  preemption and wakeups

@@ -3,13 +3,16 @@
 [Architecture](architecture.md) · [Threat model](threat-model.md) · [Milestones](roadmap.md)
 
 **Draft v1 for x86_64.** These are proposed assignments for the first
-experiment. No binaries implement them. Build the kernel and runtime together.
+experiment. The [Ring 3 fixtures](architecture.md#ring-3-fixtures) implement only
+`tick` at vector `0x80`. They have no initial handles or timestamps.
+An unknown operation or invalid frame fails this guest. Build the kernel
+and runtime together.
 Keep numbers in `crates/abi` and raw entry code in the architecture adapter
 and `crates/runtime`. Service message formats belong in `crates/protocol`.
 
 ## Entry and return
 
-Propose a user-callable interrupt gate at vector `0x80` for U1. Reserve
+Use a user-callable interrupt gate at vector `0x80` for U1. Reserve
 that vector before assigning device interrupts. Enter on a kernel-owned
 stack. Keep the interrupt frame private and clear the direction flag before
 running Rust. Validate the user instruction pointer, stack, selectors and

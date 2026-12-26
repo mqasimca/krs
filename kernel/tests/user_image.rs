@@ -182,3 +182,34 @@ fn enforce_page_congruence_and_stronger_alignment() {
     put(&mut bytes, DATA + 16, (TEXT + 8192).to_le_bytes());
     assert_eq!(validate(&bytes), Err(Alignment));
 }
+
+#[test]
+fn fixed_loader_copies_only_the_first_file_backed_page() {
+    use krs_kernel::process::image::fixed_text;
+    let mut image = fixture();
+    assert_eq!(fixed_text(&[]), Err(Header));
+    assert_eq!(fixed_text(&image), Err(Unsupported));
+    put(&mut image, 56, 1u16.to_le_bytes());
+    put(&mut image, 96, 511u64.to_le_bytes());
+    image[510..].fill(0xff);
+    let mut page = [u64::MAX; 512];
+    let (entry, text) = fixed_text(&image).unwrap();
+    assert_eq!(entry, TEXT);
+    text.copy_into(&mut page);
+    let copied: Vec<_> = page.into_iter().flat_map(u64::to_le_bytes).collect();
+    assert_eq!(copied[..511], image[..511]);
+    assert!(copied[511..].iter().all(|&b| b == 0));
+    for changes in [
+        vec![(32, 128)],
+        vec![(72, 4096)],
+        vec![(80, TEXT + 4096), (24, TEXT + 4096)],
+        vec![(104, 4097)],
+    ] {
+        let mut bad = image.clone();
+        bad.copy_within(64..120, 128);
+        for (at, value) in changes {
+            put(&mut bad, at, value.to_le_bytes());
+        }
+        assert_eq!(fixed_text(&bad), Err(Unsupported));
+    }
+}

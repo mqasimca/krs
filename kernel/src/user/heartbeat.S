@@ -1,0 +1,25 @@
+.intel_syntax noprefix
+.global _start
+_start:
+    push 0x12345678
+    mov qword ptr [0x600000], 0x76543210
+    mov r12d, 1
+    mov ecx, 123
+    mov r11d, 456
+    mov ebx, 789
+    mov eax, 3
+    int 0x80
+    cmp rbx, 789
+    jne bad
+    or rax, rcx
+    or rax, r11
+    jne bad
+    cmp qword ptr [rsp], 0x12345678
+    jne bad
+    cmp qword ptr [0x600000], 0x76543210
+    jne bad
+    inc r12
+    mov eax, 3
+    int 0x80
+bad:
+    ud2

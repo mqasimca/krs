@@ -17,5 +17,6 @@ pub mod process {
     // Reserve 16 stack pages and one unmapped guard.
     pub(crate) const GUARD: u64 = STACK_TOP - 17 * 4096;
 
+    pub mod entry;
     pub mod image;
 }

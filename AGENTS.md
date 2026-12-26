@@ -4,6 +4,7 @@ KRS is a proposed Rust microkernel with isolated userspace services.
 The B1 kernel validates a live Limine handoff and emits a serial marker.
 The local Python runner checks boot, faults and the supervisor-mode
 [U1 memory probe](docs/architecture.md#private-frame-and-page-table-probe) in QEMU.
+Four [Ring 3 guests](docs/architecture.md#ring-3-fixtures) test isolation and preemption.
 
 For Rust implementation, refactoring, tests and reviews, use
 [`$krs-rust`](.agents/skills/krs-rust/SKILL.md) for module boundaries,
@@ -99,6 +100,16 @@ For frame ownership or page table changes, also run the U1 checks.
 cargo test --locked --test address_spaces
 cargo clippy --locked --target x86_64-unknown-none --features u1-memory --bin krs-kernel -- -D warnings
 python3 -B tools/b1/run.py u1-memory --verify tools/b1/reviewed.json
+```
+
+For user entry, also install GNU binutils for x86_64 and run these checks.
+
+```sh
+cargo test --locked --test user_image --test user_entry
+for variant in u1-kernel u1-foreign u1-readonly u1-spin; do
+    cargo clippy --locked --target x86_64-unknown-none --features "$variant" --bin krs-kernel -- -D warnings || exit $?
+    python3 -B tools/b1/run.py "$variant" --verify tools/b1/reviewed.json || exit $?
+done
 ```
 
 Run `cargo coverage` for the host library after the

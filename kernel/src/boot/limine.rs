@@ -8,7 +8,7 @@ const COMMON: [u64; 2] = [0xc7b1dd30df4c8b88, 0x0a82e883a194f07b];
 // No Rust reference to the mutable storage is created.
 #[used]
 #[unsafe(link_section = ".limine_requests")]
-static mut REQUESTS: [u64; 21] = [
+static mut REQUESTS: [u64; if cfg!(feature = "u1-users") { 27 } else { 21 }] = [
     // Start delimiter
     0xf6b8f4b39de7d1ae,
     0xfab91a6940fcb9cf,
@@ -31,6 +31,19 @@ static mut REQUESTS: [u64; 21] = [
     0x48dcf1cb8ad2b852,
     0x63984e959a98244b,
     0,
+    0,
+    // Executable address
+    #[cfg(feature = "u1-users")]
+    COMMON[0],
+    #[cfg(feature = "u1-users")]
+    COMMON[1],
+    #[cfg(feature = "u1-users")]
+    0x71ba76863cc55f63,
+    #[cfg(feature = "u1-users")]
+    0xb2644a48c516a487,
+    #[cfg(feature = "u1-users")]
+    0,
+    #[cfg(feature = "u1-users")]
     0,
     // End delimiter
     0xadc0e0531bb10d03,
@@ -89,6 +102,16 @@ pub unsafe fn validate() -> Option<u64> {
     // the high half and boot tables live throughout the supervisor probe.
     unsafe {
         crate::paging::probe(entries, offset)?;
+    }
+    #[cfg(feature = "u1-users")]
+    {
+        handoff::check_descriptor(words[24]).ok()?;
+        // SAFETY: A stable three-word executable-address response under
+        // the loader contract. No usable memory has been handed to users.
+        unsafe {
+            let [_, physical, base] = (words[24] as *const [u64; 3]).read();
+            crate::users::launch(entries, offset, physical, base)?;
+        }
     }
     Some(free)
 }

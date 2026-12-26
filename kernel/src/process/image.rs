@@ -114,3 +114,34 @@ fn validate_load(ph: &[u8], length: u64, flags: u32, base: u64, size: u64) -> Re
     }
     Ok(end)
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Text<'a>(&'a [u8]);
+
+impl Text<'_> {
+    /// Write only validated bytes. Clear padding, BSS and the page tail.
+    pub fn copy_into(&self, page: &mut crate::memory::frames::Page) {
+        page.fill(0);
+        for (word, chunk) in page.iter_mut().zip(self.0.chunks(8)) {
+            let mut buf = [0; 8];
+            buf[..chunk.len()].copy_from_slice(chunk);
+            *word = u64::from_le_bytes(buf);
+        }
+    }
+}
+
+/// U1 fixtures have a single RX page including the ELF headers. Validation
+/// already bounds the file range and requires a file-backed executable entry.
+pub fn fixed_text(image: &[u8]) -> Result<(u64, Text<'_>), Error> {
+    let entry = validate(image)?;
+    if u64::from_le_bytes(field(image, 32)) != HEADER as u64
+        || u16::from_le_bytes(field(image, 56)) != 1
+        || u64::from_le_bytes(field(image, HEADER + 8)) != 0
+        || u64::from_le_bytes(field(image, HEADER + 16)) != super::entry::TEXT
+        || u64::from_le_bytes(field(image, HEADER + 40)) > PAGE
+    {
+        return Err(Error::Unsupported);
+    }
+    let length = u64::from_le_bytes(field(image, HEADER + 32));
+    Ok((entry, Text(&image[..length as usize])))
+}

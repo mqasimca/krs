@@ -6,6 +6,11 @@ publish = false
 
 [features]
 guest = []
+u1-users = ["guest"]
+u1-kernel = ["u1-users"]
+u1-foreign = ["u1-users"]
+u1-readonly = ["u1-users"]
+u1-spin = ["u1-users"]
 u1-memory = ["guest"]
 inject-panic = ["guest"]
 inject-reset = ["guest"]

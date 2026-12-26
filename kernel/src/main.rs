@@ -9,6 +9,9 @@ compile_error!("build the guest with --target x86_64-unknown-none");
 mod paging;
 #[path = "arch/x86_64/serial.rs"]
 mod serial;
+#[cfg(feature = "u1-users")]
+#[path = "arch/x86_64/users.rs"]
+mod users;
 
 mod boot {
     pub mod limine;

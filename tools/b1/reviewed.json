@@ -28,5 +28,25 @@
     "stack_bytes": 7384,
     "kernel.elf": "4b187988c1a9d9f8a239dd91a4db30f6298c4baefedf7ecb51ddfdf63e9ab1e6",
     "disk": "cffd32b514f00e2014d87c9d206c3d29950fcfcc4f064708e177af425dc8635e"
+  },
+  "u1-kernel": {
+    "stack_bytes": 4096,
+    "kernel.elf": "1e3003c3c37b9f4160de2be1024bc5097219efbd8a031f911eafce184e05a91c",
+    "disk": "b1a0217afbdd1ab4874128da1cbdd83202b4d8bcc48204860924e873bde32d42"
+  },
+  "u1-foreign": {
+    "stack_bytes": 4096,
+    "kernel.elf": "03b9c3c8227bf2ba10896fe94690c9e7b1060489591a826b5564bf3ef50b33b8",
+    "disk": "ca26a3292b74fa478cb1cf38abe8ed7bdc91422d07b4cbd2a380ea85f1d0aeca"
+  },
+  "u1-readonly": {
+    "stack_bytes": 4096,
+    "kernel.elf": "fc4dbfa8ca05e21d36472d3868ff896c20fc6891f33215fd0c586074109c1687",
+    "disk": "1be0ad598ef6343f3521c333e0fd0eae8449e26ab5d8b72442b942f341d63926"
+  },
+  "u1-spin": {
+    "stack_bytes": 4096,
+    "kernel.elf": "8bb5200a8017e263119f107cba04251e459beb8b5e905754d73ae225127e2b37",
+    "disk": "8908a71c8b39c8e5658a2ea6268115af51263c94ac59bea2ec22272bc8e24596"
   }
 }

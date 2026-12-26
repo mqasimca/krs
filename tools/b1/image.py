@@ -23,7 +23,7 @@ def snapshot(directory, work):
     names = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml",
              "kernel/Cargo.toml", "kernel/build.rs", "kernel/linker.ld",
              "kernel/tests/check_elf.py", "boot/limine.conf"]
-    for pattern in ("kernel/src/**/*.rs", "tools/b1/*.py"):
+    for pattern in ("kernel/src/**/*.rs", "kernel/src/**/*.S", "kernel/src/**/*.ld", "tools/b1/*.py"):
         names.extend(sorted(p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern)))
     hashes = {}
     with zipfile.ZipFile(directory / "sources.zip", "x") as archive:
@@ -52,7 +52,7 @@ def build(directory, variant, review=None):
 def assemble(directory, variant, work, target=None):
     target = target or work / "target"
     feature = "guest" if variant == "normal" else "inject-" + variant
-    if variant == "u1-memory":
+    if variant.startswith("u1-"):
         feature = variant
     command = ["cargo", "build", "--frozen", "--profile", "b1", "--target", TARGET,
                "--bin", "krs-kernel", "--features", feature]

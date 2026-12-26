@@ -134,3 +134,30 @@ impl<const N: usize> Memory<'_, N> {
         Ok(self.address(slot))
     }
 }
+
+impl<const N: usize> Memory<'_, N> {
+    /// Consume both inactive roots. Replace all borrowed upper entries
+    /// with a single supervisor-only subtree, then turn the private text
+    /// pages RX. The caller must supply a disjoint kernel-only PDPT and
+    /// flush the boot mappings before executing either task.
+    pub fn finish_users(self, kernel_pdpt: u64) -> Result<[u64; 2], Error> {
+        use crate::process::entry::TEXT;
+        if kernel_pdpt == 0
+            || kernel_pdpt & !ADDRESS != 0
+            || (self.address(0)..self.address(N)).contains(&kernel_pdpt)
+        {
+            return Err(Error::InvalidAddress);
+        }
+        let mut roots = [0; 2];
+        for space in [Space::Probe, Space::Heartbeat] {
+            let root = self.roots[space as usize].ok_or(Error::Unmapped)?;
+            let (table, index) = self.leaf(space, TEXT)?;
+            self.pages[root][256..].fill(0);
+            self.pages[root][511] = kernel_pdpt | PRESENT | WRITE;
+            self.pages[table][index] &= !(WRITE | NX);
+            roots[space as usize] = self.address(root);
+        }
+        self.pages.as_mut_ptr().expose_provenance();
+        Ok(roots)
+    }
+}
