@@ -55,7 +55,7 @@ assertions. Always check the recorded event before assigning blame.
 
 | Scenario IDs | First evidence to inspect | Start under `kernel/src/` unless a full path is shown |
 | --- | --- | --- |
-| B1-MAP | Input ranges and validation outcome | `memory/map.rs` then `boot/limine.rs` |
+| B1-MAP | Input ranges and validation outcome | `boot/handoff.rs` for numeric inputs, `memory/map.rs` for intervals and planned `boot/limine.rs` for guest reads |
 | B1-BOOT | QMP reason, boot marker count and guest exit | `tools/xtask/src/qemu.rs` then `main.rs` |
 | U1-MEM, U1-LOAD | Frame owner and effective page permissions | `process.rs`, `memory/frames.rs`, `arch/x86_64/paging.rs` |
 | U1-PAGING | Frame aliases, invalidation and access after reuse | `arch/x86_64/paging.rs` and `memory/frames.rs` |

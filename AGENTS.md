@@ -2,7 +2,7 @@
 
 KRS is a proposed Rust microkernel with isolated userspace services.
 The Cargo workspace contains a host-tested kernel library for B1 memory
-map validation. The guest binary and emulator runner are still planned.
+map and numeric boot handoff checks. The guest binary and emulator runner are still planned.
 
 For Rust implementation, refactoring, tests and reviews, use
 [`$krs-rust`](.agents/skills/krs-rust/SKILL.md) for module boundaries,

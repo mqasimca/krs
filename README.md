@@ -89,7 +89,9 @@ requires a separate image, device and security review.
 ## First milestone
 
 The [kernel library](kernel/src/memory/map.rs) validates synthetic physical
-memory maps and counts free 4 KiB pages without allocating memory. With
+memory maps and counts free 4 KiB pages without allocating memory.
+The [handoff checks](kernel/src/boot/handoff.rs) validate revision fields
+and address arithmetic using numeric inputs before any guest integration. With
 rustup installed, run the [map fixtures](docs/architecture.md#boot-memory-map)
 on the host and build the same library for bare metal.
 

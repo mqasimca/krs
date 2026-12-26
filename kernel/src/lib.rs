@@ -4,3 +4,7 @@
 pub mod memory {
     pub mod map;
 }
+
+pub mod boot {
+    pub mod handoff;
+}

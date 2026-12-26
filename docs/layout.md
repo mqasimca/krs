@@ -22,12 +22,14 @@ krs/
 │   ├── plugins/                  R1  one TOML manifest per child role
 │   └── limine.conf               B1  image paths and boot settings
 ├── kernel/
+│   ├── tests/boot_handoff.rs     B1  numeric handoff fixtures
 │   ├── tests/memory_map.rs       B1  public API cases and reference page scan
 │   ├── Cargo.toml                B1  freestanding kernel binary
 │   ├── linker.ld                 B1  kernel image layout
 │   └── src/
 │       ├── lib.rs                B1  host-testable, hardware-free kernel logic
 │       ├── main.rs               B1  entry, startup order, panic path
+│       ├── boot/handoff.rs       B1  host-testable revision and span checks
 │       ├── boot/limine.rs        B1  revision check and boot protocol adapter
 │       ├── memory/map.rs         B1  validate and reserve memory ranges
 │       ├── arch/x86_64/

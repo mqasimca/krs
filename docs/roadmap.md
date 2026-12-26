@@ -3,7 +3,7 @@
 [Overview](../README.md) · [Planned files](layout.md) · [Agent guide](../AGENTS.md)
 
 This table owns milestone status. Each row depends on the previous row.
-The B1 kernel library can validate memory intervals on the host. Guest
+The B1 kernel library can check memory intervals and handoff fields on the host. Guest
 behavior and later milestones remain proposed.
 
 | ID | Status | Deliverable | Evidence required to close |
@@ -29,8 +29,10 @@ IDs identify requirements across runs. Use a new run ID for every attempt.
 
 **B1-MAP** covers the [handoff and map fixtures](boot.md#handoff-to-the-kernel).
 The [host tests](../kernel/tests/memory_map.rs) cover interval validation
-and reservation. Limine revision, response, capacity and address translation
-checks remain open. See the [build commands](../AGENTS.md#checks-available-now).
+and reservation. The [numeric handoff tests](../kernel/tests/boot_handoff.rs)
+cover revision fields, response spans, table capacity, descriptor addresses
+and direct map arithmetic. The guest adapter must still read real responses,
+copy descriptors and verify the handoff in QEMU. See the [build commands](../AGENTS.md#checks-available-now).
 
 **B1-BOOT** covers the normal boot and panic, reset and hang variants.
 Deliver the first [host results](agent-debugging.md#result-contract) here.

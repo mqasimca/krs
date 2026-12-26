@@ -44,6 +44,11 @@ integrity of boot configuration or modules.
    after validation succeeds. Before U1, replace the boot mappings using
    the [user entry checks](security-architecture.md#before-user-entry).
 
+Run `cargo test --locked --test boot_handoff` for the [numeric checks](../kernel/src/boot/handoff.rs).
+The adapter will supply its storage capacity and verify that each span
+is mapped and readable before accessing it. The host tests use synthetic
+addresses and do not establish pointer validity.
+
 Host fixtures for `B1-MAP` include an unacknowledged base revision, missing
 response, count one past capacity, offset overflow and each interval case.
 Model addresses as numbers in these fixtures. Never construct a deliberately
