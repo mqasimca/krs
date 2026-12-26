@@ -132,10 +132,11 @@ python3 -B tools/b1/run.py u1-memory
 
 With GNU binutils for x86_64, run the [Ring 3 tests](docs/architecture.md#ring-3-fixtures).
 Each boot must show two Heartbeat ticks separated by the expected Probe
-fault or timer interrupt. The kernel then reports boot success and exits.
+event and reclamation of its frames. Heartbeat checks that guest time
+advanced and its private data survived cleanup before the second tick.
 
 ```sh
-for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade; do
+for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade u1-clock u1-return u1-rollback; do
     python3 -B tools/b1/run.py "$variant" --verify tools/b1/reviewed.json || exit $?
 done
 ```

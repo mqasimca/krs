@@ -69,7 +69,6 @@ pub(super) unsafe fn enter(roots: [u64; 2], cr0: u64) -> ! {
     // SAFETY: Exclusive initialization before ltr/lidt. IST1..3 start at
     // offsets 36,44,52. I/O bitmap begins beyond the TSS limit.
     unsafe {
-        dispatch::ROOTS = roots;
         select(top(Heartbeat as usize));
         for i in 0..3 {
             tss.add(36 + i * 8)

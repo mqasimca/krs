@@ -1,7 +1,7 @@
 //! Four-level x86_64 tables for inactive U1 address spaces. Only fresh,
 //! private, non-executable 4 KiB pages can be mapped in the low half.
 
-use super::frames::{Memory, PAGE, Page, Space};
+use super::frames::{Active, Memory, PAGE, Page, Space};
 use crate::process::{FIRST_PAGE, GUARD, STACK_TOP};
 
 const PRESENT: u64 = 1;
@@ -136,11 +136,28 @@ impl<const N: usize> Memory<'_, N> {
 }
 
 impl<const N: usize> Memory<'_, N> {
+    /// Build the two tasks in a fresh arena. An aborted attempt leaves
+    /// no owner or published root. The next allocation clears each frame.
+    pub fn stage_users<T>(
+        &mut self,
+        build: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        if self.available() != N {
+            return Err(Error::AlreadyMapped);
+        }
+        let result = build(self);
+        if result.is_err() {
+            self.destroy(Space::Probe);
+            self.destroy(Space::Heartbeat);
+        }
+        result
+    }
+
     /// Consume both inactive roots. Replace all borrowed upper entries
     /// with a single supervisor-only subtree, then turn the private text
     /// pages RX. The caller must supply a disjoint kernel-only PDPT and
     /// flush the boot mappings before executing either task.
-    pub fn finish_users(self, kernel_pdpt: u64) -> Result<[u64; 2], Error> {
+    pub fn finish_users(self, kernel_pdpt: u64) -> Result<Active<N>, Error> {
         use crate::process::entry::TEXT;
         if kernel_pdpt == 0
             || kernel_pdpt & !ADDRESS != 0
@@ -158,7 +175,11 @@ impl<const N: usize> Memory<'_, N> {
             roots[space as usize] = self.address(root);
         }
         self.pages.as_mut_ptr().expose_provenance();
-        Ok(roots)
+        Ok(Active {
+            base: self.address(0),
+            roots,
+            owners: self.owners,
+        })
     }
 }
 

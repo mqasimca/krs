@@ -20,6 +20,12 @@ mod dispatch;
 #[path = "users/traps.rs"]
 mod traps;
 
+#[path = "users/resources.rs"]
+mod resources;
+#[path = "users/time.rs"]
+mod time;
+
+const HPET: u64 = KERNEL + 509 * PAGE;
 const PAGE: u64 = 4096;
 const EDIT: u64 = KERNEL + 510 * PAGE;
 const APIC: u64 = KERNEL + 511 * PAGE;
@@ -51,7 +57,7 @@ unsafe fn kernel_tables(physical: u64, entries: &[Entry]) -> Option<u64> {
     let ro = (&raw const __ro_start) as u64;
     let rw = (&raw const __rw_start) as u64;
     let end = ((&raw const __kernel_end) as u64).next_multiple_of(PAGE);
-    if end > EDIT
+    if end > HPET
         || !physical.is_multiple_of(PAGE)
         || physical >= 1 << 32
         || !entries.iter().any(|e| {
@@ -81,6 +87,7 @@ unsafe fn kernel_tables(physical: u64, entries: &[Entry]) -> Option<u64> {
         };
         l1[((va - KERNEL) / PAGE) as usize] = (physical + (va - KERNEL)) | flags;
     }
+    l1[509] = 0xfed00000 | NX | 0x1b;
     if cfg!(feature = "u1-spin") {
         l1[511] = 0xfee00000 | NX | 0x1b;
     }
@@ -123,29 +130,58 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
         &mut *ptr
     };
     let mut vm = region.attach(pages);
-    for (owner, (entry, bytes)) in [(Probe, probe), (Heartbeat, heartbeat)] {
-        vm.map_zeroed(owner, TEXT, ReadWrite).ok()?;
-        bytes.copy_into(vm.page_mut(owner, TEXT).ok()?);
-        let trap = Trap::initial(entry);
-        for va in (trap.rsp - 65536..trap.rsp).step_by(4096) {
-            vm.map_zeroed(owner, va, ReadWrite).ok()?;
+    #[cfg(feature = "u1-rollback")]
+    {
+        // Fill the arena with two incomplete address spaces, then retry
+        // normal staging on the same arena without resetting its state.
+        let attempt = vm.stage_users(|vm| {
+            vm.map_zeroed(Probe, TEXT, ReadWrite)?;
+            for i in 0..64 {
+                vm.map_zeroed(Heartbeat, TEXT + i * PAGE, ReadWrite)?;
+            }
+            Ok(())
+        });
+        if attempt != Err(krs_kernel::memory::paging::Error::Exhausted)
+            || vm.available() != 64
+            || vm.physical(Probe, TEXT).is_some()
+            || vm.physical(Heartbeat, TEXT).is_some()
+        {
+            return None;
         }
-        // SAFETY: Each inactive stack is exclusive until the first iret.
-        unsafe {
-            dispatch::prepare(owner, trap);
-        }
+        crate::serial::emit(b"KRS_STAGE_ROLLBACK\n");
     }
-    vm.map_zeroed(Heartbeat, FOREIGN, ReadWrite).ok()?;
-    if cfg!(feature = "u1-downgrade") {
-        vm.map_zeroed(Probe, SCRATCH, ReadWrite).ok()?;
-        let table = vm.probe_table().ok()?;
-        // SAFETY: Still inactive, slot 510 is reserved outside the kernel
-        // image. Only this supervisor NX alias maps the private leaf table.
-        unsafe {
-            TABLES.0[2][510] = table | NX | 3;
+    vm.stage_users(|vm| {
+        for (owner, (entry, bytes)) in [(Probe, probe), (Heartbeat, heartbeat)] {
+            vm.map_zeroed(owner, TEXT, ReadWrite)?;
+            bytes.copy_into(vm.page_mut(owner, TEXT)?);
+            let trap = Trap::initial(entry);
+            for va in (trap.rsp - 65536..trap.rsp).step_by(4096) {
+                vm.map_zeroed(owner, va, ReadWrite)?;
+            }
+            // SAFETY: Each inactive stack is exclusive until the first iret.
+            unsafe {
+                dispatch::prepare(owner, trap);
+            }
         }
+        vm.map_zeroed(Heartbeat, FOREIGN, ReadWrite)?;
+        if cfg!(feature = "u1-downgrade") {
+            vm.map_zeroed(Probe, SCRATCH, ReadWrite)?;
+            let table = vm.probe_table()?;
+            // SAFETY: Still inactive, slot 510 is reserved outside the kernel
+            // image. Only this supervisor NX alias maps the private leaf table.
+            unsafe {
+                TABLES.0[2][510] = table | NX | 3;
+            }
+        }
+        Ok(())
+    })
+    .ok()?;
+    let live = vm.finish_users(pdpt).ok()?;
+    let roots = live.roots();
+    // SAFETY: No task or interrupt can access the ledger before entry.
+    unsafe {
+        resources::LIVE = Some(live);
     }
-    let roots = vm.finish_users(pdpt).ok()?;
     // SAFETY: Both roots now map all kernel code, descriptors and stacks
     // identically. No loader memory or HHDM pointer survives the switch.
     unsafe { traps::enter(roots, cr0) }

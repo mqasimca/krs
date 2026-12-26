@@ -209,7 +209,10 @@ fn final_roots_drop_boot_aliases_and_seal_both_text_pages() {
         vm.map_zeroed(space, VA, ReadWrite).unwrap();
         vm.prepare_root(space, &[u64::MAX; 256]).unwrap();
     }
-    assert_eq!(vm.finish_users(0x300000), Ok([BASE, BASE + 5 * PAGE]));
+    assert_eq!(
+        vm.finish_users(0x300000).unwrap().roots(),
+        [BASE, BASE + 5 * PAGE]
+    );
     for root in [0, 5] {
         assert_eq!(ram[root][256..511], [0; 255]);
         assert_eq!(ram[root][511], 0x300003);

@@ -31,42 +31,57 @@
   },
   "u1-kernel": {
     "stack_bytes": 4096,
-    "kernel.elf": "a31824ea35eaa3ece968f96dcf817b637f2d174680c621e574859a97fe66f814",
-    "disk": "bf8f378576c7943ff94f81f0a004698a4fe55f960b54e47f2db46ceb72952aa0"
+    "kernel.elf": "53631511a75f90642bee0cb2a1c8f4a81a161549901e92dbfcd34ae35bc3b9fc",
+    "disk": "71f1b3f077dd24254586321f82600f29696101422f2886efde8a9a33cfb8e265"
   },
   "u1-foreign": {
     "stack_bytes": 4096,
-    "kernel.elf": "03a42025304d8e0eb99bc58f8b7ba894086de2244a42407e2bf58c9b39b08402",
-    "disk": "4403eadb3429bd086bb199582a59675623c25f4f3b7048acb1e9b19d8064e902"
+    "kernel.elf": "4e752bd0e7b54ba48c2be2952a3740fa1a89b35df3d069d3a60e008160f652df",
+    "disk": "17bed8abe717018ea5d4ccef2e17ef2db3226af5cf414592437a31d270fc5fe8"
   },
   "u1-readonly": {
     "stack_bytes": 4096,
-    "kernel.elf": "e776472c9b764d50effe379127dbc9ea7f49c1a4753c46adfd572e170e2a524e",
-    "disk": "3fe775b64b749f3b9e9fca18e1c9e8cc7ad310e9b2f492f94e88aa113f7605d6"
+    "kernel.elf": "0de99dd5163593aad5520604682693fc7a4483b29008092bd00b1845b1934f12",
+    "disk": "85b9a163f1b58a33f60f19f6f06b00833d11b22de3360fb9ec6c7d1374aaaac5"
   },
   "u1-spin": {
     "stack_bytes": 4096,
-    "kernel.elf": "3249c086ca24021d2a75ff4662b1a9297d5ddee18e71a4a713beac4aa159c6f9",
-    "disk": "55c6a14d18550b1e33a86401f83b10ee3770d9d63721a1b3c4d96fa7a0cc6972"
+    "kernel.elf": "0d7b7b0d0b4b32765075834147d70164526f9a68ca388296889479fd56ca232d",
+    "disk": "be16b5e2684eef1a85b677c384436db2d0367186e9e29c958f3ffbe48f6b6ea8"
   },
   "u1-vector": {
     "stack_bytes": 4096,
-    "kernel.elf": "7ebd2d0e5381049556b90e1812dd37826af41fdc50bd1ac2e78e5cc3fd6fae2b",
-    "disk": "41b265486d2b62a21047f7d8f767a21a32be68f9614f67a72752a3d8efcf2f14"
+    "kernel.elf": "415089c137aa428ced52efea0a3656e28daa24d1772d9ec747508546cd4203e7",
+    "disk": "a7c7adc1fec9abdc7960c90f3346feaa694e5be0c70e9331169238a48f8e4028"
   },
   "u1-port": {
     "stack_bytes": 4096,
-    "kernel.elf": "4f68cbd5001cd1d4c231dc0e5ef2dcf594e3d2546aec232083b48b3ab3a9305a",
-    "disk": "12248a2985503b2d9c7f54f231099a5298b27934cd759707b012200fa700a95b"
+    "kernel.elf": "335b687a76e8a68dd66b29d474ffe6a93e164f55f5436b893023438c9af5cb04",
+    "disk": "41176fe442f02e3f118794aeb28c0feea91d36678ff9e6ab959e62f2c5ade89b"
   },
   "u1-unknown": {
     "stack_bytes": 4096,
-    "kernel.elf": "7ced1080fd225e8aeebe46cbd4ff4f8008fc5690f2a2f77ba05a6f440bf6baca",
-    "disk": "dd2bb83e187913578a1ef8514aaf88e5562b2c3c029b1a48500f912d64af5093"
+    "kernel.elf": "07930cff6732ad273cf96e41e103625389852380bc691e466f0fe9de670a4bf1",
+    "disk": "10979cc4c8f7a697d94169cdca6783ed426c8521dffb8cf707cde903d92a9d8d"
   },
   "u1-downgrade": {
     "stack_bytes": 4096,
-    "kernel.elf": "b94a0b4913a3b2cda54306359b06c2857ba5692090c0c8e0e00a1747cac3cdca",
-    "disk": "695f627b7c0bc562844d2fa281980b3eea5a336813b37d64cd8f4e3648b03496"
+    "kernel.elf": "85645af85a6579328fa36433f89cd82a269f83e56b429e3f52c8d9be1515527f",
+    "disk": "f5ce3899a0e2ccd40359190aa2f999c72ae927898cd997b30db4307d131298a1"
+  },
+  "u1-clock": {
+    "stack_bytes": 4096,
+    "kernel.elf": "1d12ecb4044142a374a56f15a9318eaa0c8eaaf7e55a3e22283e2cec3f24c8ea",
+    "disk": "5b5d33265637523e488f85f0695a79a31ce10245f902ee316e73b2f72233e1db"
+  },
+  "u1-return": {
+    "stack_bytes": 4096,
+    "kernel.elf": "ff566a8f80fff3bb8751966d659df660f00ba4d43a7ca0818ac4beaced61a431",
+    "disk": "02ee46276e51f8431f7e3e3c3453e055cd0f84fcefed43480194f2d8359b00be"
+  },
+  "u1-rollback": {
+    "stack_bytes": 4096,
+    "kernel.elf": "f617ab1fb44c622630d13e19f78574fdb08696d42b098d3cca7e09f63beb7315",
+    "disk": "63c0112d5e41c430e1b4220ea1fd6dfd81b08186806affd5e38a88cf8fcbb3ed"
   }
 }

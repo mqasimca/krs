@@ -94,21 +94,24 @@ user transition is permitted here. Repeat the disassembly review with
 
 ## Ring 3 stack review
 
-For the eight Ring 3 [pinned guests](../tools/b1/reviewed.json), the bootstrap
-bound is **4,096 bytes**. In the linked `b1` disassembly the entry word,
-six pushes and `0xd48` reservation use 3,456 bytes. The remaining 640
-bytes cover the longest call chains. Each additional frame uses at most
-120 bytes plus its return word. At most five nest, including the path
-through `finish_users`, `leaf`, bounds panic, panic formatting and the
-panic handler. Indirect calls resolve through slots at kernel offsets
-`0x4140` and `0x4160` to stackless `memset` and `memcpy`. Spin and
-downgrade use `0x5140` and `0x5160` for those functions. The descriptor
-setup uses two temporary pushes for the far return within its 40 bytes.
+For the eleven Ring 3 [pinned guests](../tools/b1/reviewed.json), the
+bootstrap bound is **4,096 bytes**. In the linked `b1` disassembly
+the entry word, pushes and local reservation total at most 3,536 bytes.
+The rollback build uses 3,456 bytes and has a separate staging frame
+of 312 bytes plus its return address. Below either entry or staging,
+allow 120 bytes plus a return address for the largest callee and
+another 80 bytes for nested leaf and panic paths. The separate ELF
+validation chain uses 56 and 80 bytes plus two return addresses.
+Indirect calls resolve to stackless `memset` and `memcpy` at slots
+`0x5198` and `0x51b8` relative to the kernel base. Rollback uses
+`0x51a0` for `memcpy`. Descriptor setup includes two temporary pushes
+for the far return within its 40 bytes.
 
 Each task has a 16 KiB kernel stack with a 4 KiB guard. From aligned
 RSP0 the hardware frame, normalized error and vector and 15 saved
 registers occupy 176 bytes. Dispatch uses another 8-byte return address
-and 24 bytes of saved state. Its terminal failure call adds 8 bytes. Allow another
+and 72 bytes of saved state. Calls to clear the stack or report a
+terminal failure add one 8-byte return address. Allow another
 128 bytes for alignment and a terminal kernel fault. Interrupt gates
 keep IF clear until `iretq`. Double fault, NMI and default fatal gates
 use three separate guarded 16 KiB IST stacks. Each accepts one terminal

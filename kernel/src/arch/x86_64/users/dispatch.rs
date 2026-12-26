@@ -1,12 +1,11 @@
 //! Interrupt gates mask IF through selection and the final iretq.
-use super::{APIC, EDIT, top, traps};
+use super::{APIC, EDIT, resources, time, top, traps};
 use crate::serial;
 use krs_kernel::{
     memory::frames::Space::{self, Heartbeat, Probe},
     process::entry::{Event, Phase, SCRATCH, Trap, event},
 };
 
-pub(super) static mut ROOTS: [u64; 2] = [0; 2];
 static mut PHASE: Phase = Phase::Start;
 
 #[repr(C)]
@@ -60,7 +59,11 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
     // SAFETY: CPL0 and IF clear. Capture CR2 before any device access.
     let (roots, phase) = unsafe {
         core::arch::asm!("mov {}, cr3","mov {}, cr2",out(reg) root,out(reg) address);
-        (ROOTS, PHASE)
+        let ledger = &raw const resources::LIVE;
+        let Some(live) = (*ledger).as_ref() else {
+            fail()
+        };
+        (live.roots(), PHASE)
     };
     let Some(owner) = [Probe, Heartbeat]
         .into_iter()
@@ -75,7 +78,31 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
     let Some(next) = phase.advance(observed, saved.regs[11]) else {
         fail()
     };
+    let mut result = 0;
     let target = match observed {
+        Event::Clock => {
+            if phase == Phase::Resumed {
+                // SAFETY: Heartbeat reentered through its own stack after
+                // a flushing CR3 switch. Probe can no longer be scheduled.
+                if owner != Heartbeat || !unsafe { resources::reap(root) } {
+                    fail();
+                }
+                serial::emit(b"KRS_PROBE_RECLAIMED\n");
+            }
+            // SAFETY: IF clear, sole CPU, supervisor-only q35 HPET mapping.
+            let Some(ns) = (unsafe { time::now() }) else {
+                fail()
+            };
+            result = ns;
+            if owner == Probe {
+                serial::emit(b"KRS_PROBE_CLOCK\n");
+            }
+            owner
+        }
+        Event::InvalidReturn => {
+            serial::emit(b"KRS_PROBE_INVALID_RETURN\n");
+            Heartbeat
+        }
         Event::Tick if next == Phase::Complete => {
             serial::emit(b"KRS_HEARTBEAT_2\nKRS_BOOT_OK\n");
             serial::exit(0x10)
@@ -146,7 +173,7 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
         _ => fail(),
     };
     saved.regs[0] = observed.status();
-    saved.regs[2] = 0;
+    saved.regs[2] = result;
     saved.regs[10] = 0;
     let stack = frame(target);
     // SAFETY: Both frames were initialized before entry and remain on

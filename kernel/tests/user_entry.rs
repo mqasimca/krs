@@ -97,7 +97,9 @@ fn require_continuity_and_never_reschedule_faulted_probe() {
     assert_eq!(Running.advance(Event::Timer, 0), None);
     assert_eq!(Running.advance(Event::Timer, 1), Some(Resumed));
     assert_eq!(Resumed.advance(Event::Tick, 1), None);
-    assert_eq!(Resumed.advance(Event::Tick, 2), Some(Complete));
+    assert_eq!(Resumed.advance(Event::Tick, 2), None);
+    assert_eq!(Resumed.advance(Event::Clock, 0), Some(Reclaimed));
+    assert_eq!(Reclaimed.advance(Event::Tick, 2), Some(Complete));
     assert_eq!(Complete.advance(Event::Tick, 1), None);
 }
 

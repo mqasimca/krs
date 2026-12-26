@@ -54,7 +54,7 @@ impl<const N: usize> Region<N> {
 pub struct Memory<'a, const N: usize> {
     base: u64,
     pub(super) pages: &'a mut [Page; N],
-    owners: [Option<Space>; N],
+    pub(super) owners: [Option<Space>; N],
     pub(super) roots: [Option<usize>; 2],
 }
 
@@ -119,4 +119,49 @@ fn first_fit(map: &[Entry], occupied: &[Range<u64>], count: u64) -> Result<u64, 
         }
     }
     Err(SelectError::NoContiguousRun)
+}
+
+/// Ownership metadata surviving the loss of the boot direct map.
+/// Root zero is reserved and denotes a retired task.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Active<const N: usize> {
+    pub(super) base: u64,
+    pub(super) roots: [u64; 2],
+    pub(super) owners: [Option<Space>; N],
+}
+
+impl<const N: usize> Active<N> {
+    pub fn roots(&self) -> [u64; 2] {
+        self.roots
+    }
+
+    pub fn available(&self) -> usize {
+        self.owners.iter().filter(|owner| owner.is_none()).count()
+    }
+
+    /// Called after Probe is unscheduled and a flushing switch to Heartbeat.
+    /// Revoke the root before any writes. A scrub failure quarantines the
+    /// whole allocation and the guest must stop.
+    pub fn reap_probe(&mut self, active: u64, mut scrub: impl FnMut(u64) -> bool) -> Option<usize> {
+        if active != self.roots[Space::Heartbeat as usize] || self.roots[Space::Probe as usize] == 0
+        {
+            return None;
+        }
+        self.roots[Space::Probe as usize] = 0;
+        let mut count = 0;
+        for (index, owner) in self.owners.iter().enumerate() {
+            if *owner == Some(Space::Probe) {
+                if !scrub(self.base + index as u64 * PAGE) {
+                    return None;
+                }
+                count += 1;
+            }
+        }
+        for owner in &mut self.owners {
+            if *owner == Some(Space::Probe) {
+                *owner = None;
+            }
+        }
+        Some(count)
+    }
 }

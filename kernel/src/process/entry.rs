@@ -46,6 +46,8 @@ impl Trap {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
+    Clock,
+    InvalidReturn,
     Tick,
     Denied,
     KernelRead,
@@ -74,10 +76,22 @@ pub fn event(owner: Space, mut trap: Trap, address: u64, op: u64) -> Event {
     if matches!(trap.vector, 7 | 13 | 14 | 32) {
         trap.flags &= !(1 << 16);
     }
+    // Only a user-controlled bad RSP at a valid syscall gate is recoverable.
+    // Check every other saved field independently before attributing it.
     if !trap.resumable() {
+        if matches!((owner, trap.vector, trap.error), (Probe, 128, 0))
+            && (Trap {
+                rsp: STACK_TOP,
+                ..trap
+            })
+            .resumable()
+        {
+            return Event::InvalidReturn;
+        }
         return Event::Fatal;
     }
     match (owner, trap.vector, trap.error, address, op) {
+        (_, 128, 0, _, 0) => Event::Clock,
         (Heartbeat, 128, 0, _, 3) => Event::Tick,
         (Probe, 128, 0, _, 3) => Event::Denied,
         (_, 128, 0, _, _) => Event::Unknown,
@@ -93,7 +107,7 @@ pub fn event(owner: Space, mut trap: Trap, address: u64, op: u64) -> Event {
     }
 }
 
-/// The stopped task remains quarantined until shutdown. No transition
+/// Once Probe stops, no transition
 /// from Resumed can select it again, including a repeated interrupt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -101,6 +115,7 @@ pub enum Phase {
     Running,
     Denied,
     Resumed,
+    Reclaimed,
     Complete,
 }
 
@@ -108,7 +123,8 @@ impl Phase {
     pub fn advance(self, event: Event, counter: u64) -> Option<Self> {
         match (self, event, counter) {
             (Self::Complete, _, _) => None,
-            (_, Event::Unknown, _) => Some(self),
+            (Self::Resumed, Event::Clock, _) => Some(Self::Reclaimed),
+            (_, Event::Unknown | Event::Clock, _) => Some(self),
             (Self::Start, Event::Tick, 1) => Some(Self::Running),
             (Self::Running, Event::Denied, _) => Some(Self::Denied),
             (
@@ -118,11 +134,12 @@ impl Phase {
                 | Event::ReadOnlyWrite
                 | Event::VectorBlocked
                 | Event::PortBlocked
-                | Event::DowngradedWrite,
+                | Event::DowngradedWrite
+                | Event::InvalidReturn,
                 _,
             )
             | (Self::Running, Event::Timer, 1..) => Some(Self::Resumed),
-            (Self::Resumed, Event::Tick, 2) => Some(Self::Complete),
+            (Self::Reclaimed, Event::Tick, 2) => Some(Self::Complete),
             _ => None,
         }
     }

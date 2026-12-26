@@ -3,12 +3,31 @@ from verdict import classify, Capture
 
 
 class Boot(unittest.TestCase):
+    def test_rollback_needs_failed_staging_then_a_complete_launch(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
+        serial = (b"KRS_HEARTBEAT_1\nKRS_PROBE_KERNEL_READ_PF\n"
+                  b"KRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\nKRS_BOOT_OK\n")
+        prefix = b"KRS_STAGE_ROLLBACK\n"
+        for bad in (serial, prefix, prefix + prefix + serial):
+            self.assertEqual(classify("u1-rollback", data, bad)[1], "failed")
+        self.assertEqual(classify("u1-rollback", data, prefix + serial)[1], "passed")
+
+    def test_lifecycle_requires_reclamation_and_ordered_witness(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
+        for variant, middle in [("u1-clock", b"CLOCK\nKRS_PROBE_CLOCK\nKRS_PROBE_KERNEL_READ_PF"),
+                                ("u1-return", b"INVALID_RETURN")]:
+            serial = (b"KRS_HEARTBEAT_1\nKRS_PROBE_" + middle +
+                      b"\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\nKRS_BOOT_OK\n")
+            self.assertEqual(classify(variant, data, serial)[1], "passed")
+            for marker in (b"KRS_PROBE_RECLAIMED\n", middle):
+                self.assertEqual(classify(variant, data, serial.replace(marker, b"", 1))[1], "failed")
+
     def test_new_user_cases_require_their_own_evidence(self):
         data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
         for variant, middle in [("u1-vector", b"VECTOR_NM"), ("u1-port", b"PORT_GP"),
                                 ("u1-unknown", b"UNKNOWN_OP\nKRS_PROBE_KERNEL_READ_PF"),
                                 ("u1-downgrade", b"DOWNGRADE_PF")]:
-            serial = b"KRS_HEARTBEAT_1\nKRS_PROBE_" + middle + b"\nKRS_HEARTBEAT_2\nKRS_BOOT_OK\n"
+            serial = b"KRS_HEARTBEAT_1\nKRS_PROBE_" + middle + b"\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\nKRS_BOOT_OK\n"
             self.assertEqual(classify(variant, data, serial)[1], "passed")
             self.assertEqual(classify(variant, data, serial.replace(middle, b"KERNEL_READ_PF"))[1], "failed")
 
@@ -64,7 +83,7 @@ class Boot(unittest.TestCase):
         data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
         before = b"KRS_HEARTBEAT_1\n"
         fault = b"KRS_PROBE_KERNEL_READ_PF\n"
-        after = b"KRS_HEARTBEAT_2\nKRS_BOOT_OK\n"
+        after = b"KRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\nKRS_BOOT_OK\n"
         for bad in (fault + after, before + after, before + fault, before + fault + before + after):
             self.assertEqual(classify("u1-kernel", data, bad)[1], "failed")
         self.assertEqual(classify("u1-kernel", data, before + fault + after)[1], "passed")

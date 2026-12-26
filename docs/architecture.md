@@ -135,7 +135,14 @@ Both roots share a supervisor subtree for the kernel image with separate
 RX, R/NX and RW/NX pages and no direct map. The spin guest also maps the
 local APIC. The switch requires WP and NXE, with PCID and PGE off.
 
-Heartbeat writes its stack and private page and calls `tick` with a
+Every guest maps the [QEMU HPET](https://raw.githubusercontent.com/qemu/qemu/master/include/hw/timer/hpet.h)
+uncacheable and supervisor-only. The [clock adapter](../kernel/src/arch/x86_64/users/time.rs)
+requires a 64-bit counter and a 10 ns period. It enables the main
+counter on first use. The [clock checks](../kernel/src/process/clock.rs)
+retry split reads up to three times and reject overflow or a backward
+sample. This clock measures guest time within one boot.
+
+Heartbeat samples the clock, writes its stack and private page and calls `tick` with a
 counter of one. The [dispatcher](../kernel/src/arch/x86_64/users/dispatch.rs)
 identifies the caller by CR3 and exact kernel stack frame. Only Heartbeat
 can emit ticks. In each fault run Probe first tries the same call and
@@ -144,7 +151,7 @@ requires that denial before accepting a user fault. Before the call,
 Probe checks that all general registers except its stack pointer start
 at zero.
 
-| Guest | Required evidence between the two ticks |
+| Guest | Required evidence |
 | --- | --- |
 | `u1-kernel` | Probe reads `0xffffffff80000000`, page fault code 5 |
 | `u1-foreign` | Probe reads `0x600000`, page fault code 4 |
@@ -153,6 +160,9 @@ at zero.
 | `u1-vector` | SSE2 `pxor` with CR0.TS set raises device-not-available at `0x400200` |
 | `u1-port` | Reading port `0x80` raises general protection with error zero at `0x400200` |
 | `u1-unknown` | Probe verifies status 1, zero results and six preserved arguments before the kernel read fault |
+| `u1-clock` | Two successful clock calls with strictly increasing values before the kernel read fault |
+| `u1-return` | Probe calls from the stack guard and the kernel refuses to restore that frame |
+| `u1-rollback` | Before the first tick, failed staging releases all frames. The retry runs the kernel read case |
 | `u1-downgrade` | A second write to `0x800000` after revocation raises page fault code 7 |
 
 The downgrade fixture gives Probe one private RW/NX scratch page.
@@ -166,12 +176,22 @@ failure instruction at `0x400208`. The runner rejected that attempt.
 
 The kernel checks the vector, saved privilege and error code along with
 the page address or restricted instruction site before reporting a fault.
-It stops scheduling Probe and keeps its frames until
-shutdown. The original Heartbeat frame resumes, checks the return values,
-saved register, stack and private word, then increments its counter.
+It stops scheduling Probe and switches to the original Heartbeat root
+and stack. Heartbeat checks its saved register and tick return values.
+On its next clock call, the [cleanup path](../kernel/src/arch/x86_64/users/resources.rs)
+checks the active root and revokes Probe's root. A temporary supervisor
+window maps one inactive frame at a time with execute disabled. The
+kernel invalidates the window on each change, clears and reads back
+every frame and releases ownership only after all checks succeed.
+Failure leaves the allocation unavailable and ends the guest.
+
+The kernel expects 23 recovered frames or 25 with the downgrade page
+and its extra table. It clears Probe's fixed kernel stack and emits
+`KRS_PROBE_RECLAIMED`. Heartbeat must still see advancing guest time,
+its original stack word and private data before its second tick.
 The runner requires the exact ordered markers, QMP shutdown and exit 33.
 An unexpected trap fails the guest. This fixed sequence leaves general
-scheduling, teardown and the remaining
+scheduling, dynamic process reuse and the remaining
 [privilege tests](security-architecture.md#before-user-entry) open.
 
 ## Rules the kernel must enforce

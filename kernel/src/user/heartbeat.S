@@ -1,6 +1,11 @@
 .intel_syntax noprefix
 .global _start
 _start:
+    xor eax, eax
+    int 0x80
+    or rax, r11
+    jne bad
+    mov r14, rcx
     push 0x12345678
     mov qword ptr [0x600000], 0x76543210
     mov r12d, 1
@@ -14,6 +19,12 @@ _start:
     or rax, rcx
     or rax, r11
     jne bad
+    xor eax, eax
+    int 0x80
+    or rax, r11
+    jne bad
+    cmp rcx, r14
+    jbe bad
     cmp qword ptr [rsp], 0x12345678
     jne bad
     cmp qword ptr [0x600000], 0x76543210

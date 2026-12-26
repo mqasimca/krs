@@ -82,6 +82,28 @@ stimulus:
 .ifdef DOWNGRADE
     mov byte ptr [0x800000], 43
 .endif
+.ifdef RETURN
+    mov esp, 0x7ffef000
+    xor eax, eax
+    int 0x80
+    ud2
+.endif
+.ifdef CLOCK
+    xor eax, eax
+    mov r11d, 99
+    int 0x80
+    or rax, r11
+    jne bad
+    mov r13, rcx
+    xor eax, eax
+    mov r11d, 88
+    int 0x80
+    or rax, r11
+    jne bad
+    cmp rcx, r13
+    jbe bad
+    jmp kernel_read
+.endif
 .ifdef KERNEL
     jmp kernel_read
 .endif

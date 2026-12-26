@@ -38,7 +38,8 @@ def main(variant, review=None):
     directory = Path.home() / ".local/state/krs/runs" / run_id
     directory.mkdir(parents=True)
     print(directory, file=sys.stderr)
-    scenario = {"u1-vector": "U1-STATE", "u1-port": "U1-STATE",
+    scenario = {"u1-rollback": "U1-LOAD", "u1-return": "U1-ABI", "u1-clock": "U1-ABI",
+                "u1-vector": "U1-STATE", "u1-port": "U1-STATE",
                 "u1-unknown": "U1-ABI", "u1-downgrade": "U1-PAGING",
                 "u1-readonly": "U1-PAGING", "u1-spin": "U1-CPU"}.get(
         variant, "U1-MEM" if variant.startswith("u1-") else "B1-BOOT")

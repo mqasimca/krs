@@ -15,6 +15,8 @@ fn build_users() {
     println!("cargo::rerun-if-changed=src/user");
     let out = env::var("OUT_DIR").unwrap();
     let variants: Vec<_> = [
+        "CLOCK",
+        "RETURN",
         "KERNEL",
         "FOREIGN",
         "READONLY",

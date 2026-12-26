@@ -6,7 +6,8 @@ This table owns milestone status. Each row depends on the previous row.
 The B1 kernel boots under the [local QEMU profile](boot.md#local-boot-checks).
 U1 runs two fixed user executables in QEMU. The [Ring 3 fixtures](architecture.md#ring-3-fixtures)
 check page faults, timer preemption, restricted instructions, port I/O,
-unknown operations and live permission changes in separate boots.
+unknown operations, live permission changes, the guest clock, invalid
+stack returns and launch rollback. Each boot also checks reclamation.
 
 | ID | Status | Deliverable | Evidence required to close |
 | --- | --- | --- | --- |
@@ -61,7 +62,9 @@ The [U1-LOAD tests](../kernel/tests/user_image.rs) cover the
 [initial image profile](security-architecture.md#u1-image-profile) on
 the host. Run `cargo test --locked --test user_image`. The validator
 checks both images before allocating user frames. Guest launch supports
-one RX segment per image. Reclamation after failed launch remains open.
+one RX segment per image. In `u1-rollback` staging exhausts the arena
+after mapping pages for both roles. The kernel checks both roots are
+gone and all 64 frames are free before retrying on the same arena.
 
 The [memory probe](architecture.md#private-frame-and-page-table-probe)
 covers frame separation, zeroing and remapping under real CR3 switches.
@@ -69,12 +72,14 @@ The [host fixtures](../kernel/tests/address_spaces.rs) inspect table bytes,
 rejection and reclamation. U1-MEM now includes a user-mode foreign read.
 U1-PAGING tests a live downgrade separately from sealed text. U1-STATE
 checks clean general registers, vector traps and denied port reads.
-U1-ABI checks an unknown operation and preserved arguments in QEMU.
-Clock monotonicity and an invalid return frame in a guest remain open.
+U1-ABI checks unknown operations, preserved arguments, monotonic clock
+readings and a user stack pointer in the guard page. The
+[lifecycle tests](../kernel/tests/lifecycle.rs) cover clock rollover,
+invalid return attribution, staging rollback and failed cleanup.
 
 **Cross the privilege boundary.** Use a fixed kernel launch list for Probe
 and Heartbeat until R1. The [ABI draft](syscall-abi.md) describes the
-implemented tick subset and outstanding U1 checks.
+implemented clock and tick subset and outstanding U1 checks.
 Demonstrate timer preemption with a spinning Probe. In separate runs attempt
 a kernel-page read and a write to a read-only page from user mode. Record
 the offending process and fault kind. Heartbeat must advance after each
