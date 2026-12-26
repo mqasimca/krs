@@ -24,6 +24,9 @@ krs/
 ├── kernel/
 │   ├── tests/boot_handoff.rs     B1  numeric handoff fixtures
 │   ├── tests/address_spaces.rs   U1  frame and page-table fixtures
+│   ├── tests/ipc.rs              I1  endpoint and buffer cases
+│   ├── tests/lifecycle.rs        U1  clock, staging and cleanup
+│   ├── tests/user_entry.rs       U1  return and fault attribution
 │   ├── tests/user_image.rs       U1  synthetic user executable checks
 │   ├── tests/memory_map.rs       B1  public API cases and reference page scan
 │   ├── Cargo.toml                B1  freestanding kernel binary
@@ -45,18 +48,19 @@ krs/
 │       │   ├── users/time.rs     U1  HPET access
 │       │   ├── users/resources.rs U1 inactive frame cleanup
 │       │   ├── users/dispatch.rs U1  select the next kernel stack
-│       │   └── syscall.rs        U1  user entry and return
+│       │   └── users/ipc.rs      I1  syscall adapter and bounded copies
 │       ├── memory/paging.rs      U1  private four-level table builder
 │       ├── memory/frames.rs      U1  physical frame ownership
 │       ├── process/image.rs      U1  user ELF validation before allocation
 │       ├── process/clock.rs      U1  guest nanosecond conversion
 │       ├── process/entry.rs      U1  trap and transition checks
-│       ├── user/                 U1  two assembly fixtures and linker script
+│       ├── user/                 U1  assembly fixtures and linker script
 │       ├── process.rs            U1  image loading and address spaces
 │       ├── trace.rs              U1  bounded test events and guest timestamps
 │       ├── scheduler.rs          U1  preemption and wakeups
 │       ├── handles.rs            I1  object rights and lifetime
 │       ├── ipc.rs                I1  calls, replies and cancellation
+│       ├── ipc/buffers.rs        I1  private ranges and snapshots
 │       └── fault.rs              R1  child termination and notification
 ├── crates/
 │   ├── abi/src/lib.rs            U1  syscall IDs and status codes
@@ -108,8 +112,8 @@ fixed widths and little-endian byte order. Never transmit a Rust reference,
 - Use a virtual Cargo workspace with an explicit resolver. Start with
   edition 2024 and resolver 3. Pass the guest target to guest builds only.
   The host runner must still have access to `std`.
-- Start the kernel with `x86_64-unknown-none`. Before U1, define the user
-  image link address, stack alignment and entry convention. Review the proposed syscall register
+- Start the kernel with `x86_64-unknown-none`. The [user linker script](../kernel/src/user/user.ld)
+  and [entry code](../kernel/src/process/entry.rs) define the fixed profile. Review the proposed syscall register
   map in the [ABI draft](syscall-abi.md). The kernel target alone supplies no userspace runtime.
 - Give userspace its own link profile. Start with static relocation, a
   non-PIE link and a code model suited to the selected low user addresses.
@@ -121,8 +125,8 @@ fixed widths and little-endian byte order. Never transmit a Rust reference,
   Use small independent calculations for expected results. Keep focused
   unit tests beside private logic when it needs separate coverage. Keep the boot adapter, panic
   handler, linker script and assembly confined to the guest binary.
-  Put interactions that require privilege transitions in `tests/guests/` and drive them
-  through `tests/scenarios/`. Keep disposable build outputs in
+  The current fixtures live in `kernel/src/user/` and run through
+  `tools/b1/run.py`. The separate guest and scenario trees are planned. Keep disposable build outputs in
   `target/krs/`. Preserve run inputs, logs and reports in the
   [runner-owned evidence root](storage.md#keeping-the-original-failure)
   outside the checkout.

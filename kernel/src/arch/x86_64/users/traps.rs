@@ -1,13 +1,15 @@
-//! Single CPU descriptor storage. Fatal IST handlers never return or call Rust.
+//! Single CPU descriptor storage. Terminal IST handlers never return.
 use super::{dispatch, top};
 use core::arch::{asm, global_asm};
 use krs_kernel::memory::frames::Space::Heartbeat;
 
 // SAFETY: All stubs use the Frame layout, normalize the error slot and
 // call with 16-byte alignment. Only a validated user frame reaches iretq.
-global_asm!(include_str!("entry.S"),dispatch=sym dispatch::handle);
+global_asm!(include_str!("entry.S"),dispatch=sym dispatch::handle,terminal=sym terminal);
 
 unsafe extern "C" {
+    fn kernel_guard();
+    fn emergency();
     fn user_nm();
     fn user_gp();
     fn user_pf();
@@ -54,8 +56,8 @@ pub(super) unsafe fn select(stack: u64) {
 }
 
 /// # Safety
-/// Both roots and initial frames are complete. Enter once on the BSP.
-pub(super) unsafe fn enter(roots: [u64; 2], cr0: u64) -> ! {
+/// All roots and initial frames are complete. Enter once on the BSP.
+pub(super) unsafe fn enter(roots: [u64; 3], cr0: u64) -> ! {
     let tss = (&raw mut TSS).cast::<u8>();
     let base = tss as u64;
     let gdt = Pointer {
@@ -73,7 +75,7 @@ pub(super) unsafe fn enter(roots: [u64; 2], cr0: u64) -> ! {
         for i in 0..3 {
             tss.add(36 + i * 8)
                 .cast::<u64>()
-                .write_unaligned(top(i + 2));
+                .write_unaligned(top(i + 3));
         }
         tss.add(102).cast::<u16>().write_unaligned(104);
         GDT[5] = 103 | ((base & 0xffffff) << 16) | (0x89 << 40) | ((base & 0xff000000) << 32);
@@ -84,6 +86,12 @@ pub(super) unsafe fn enter(roots: [u64; 2], cr0: u64) -> ! {
         IDT[7] = gate(user_nm, 0, 0);
         IDT[13] = gate(user_gp, 0, 0);
         IDT[14] = gate(user_pf, 0, 0);
+        if cfg!(feature = "u1-kguard") {
+            IDT[14] = gate(kernel_guard, 3, 0);
+        }
+        if cfg!(feature = "u1-ist") {
+            IDT[129] = gate(emergency, 1, 0);
+        }
         IDT[32] = gate(user_timer, 0, 0);
         IDT[128] = gate(user_gate, 0, 3);
     }
@@ -106,4 +114,25 @@ pub(super) unsafe fn enter(roots: [u64; 2], cr0: u64) -> ! {
             control=in(reg) cr0|8, stack=in(reg) dispatch::frame(Heartbeat),
             root=in(reg) roots[Heartbeat as usize],restore=sym user_restore,options(noreturn));
     }
+}
+
+/// # Safety
+/// Enter only via terminal_entry with a normalized hardware frame on an
+/// isolated IST stack. No scheduling, user return or task state access.
+unsafe extern "C" fn terminal(frame: *const krs_kernel::process::entry::Trap, address: u64) -> ! {
+    use crate::serial;
+    let location = frame as u64 + 56;
+    if location == top(5) || location == top(3) {
+        // SAFETY: Both fixed ISTs have a complete seven-word frame at
+        // this aligned position. The call stack is below it.
+        let t = unsafe { frame.read() };
+        match (t.cs, t.vector, t.error) {
+            (8, 14, 0) if location == top(5) && address == top(0) - 20480 => {
+                serial::emit(b"KRS_KERNEL_GUARD_IST3\n")
+            }
+            (8, 129, 0) if location == top(3) => serial::emit(b"KRS_EMERGENCY_IST1\n"),
+            _ => {}
+        }
+    }
+    serial::exit(0x12)
 }

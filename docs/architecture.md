@@ -12,6 +12,9 @@ supervisor limits and the checks required before running a plugin.
 
 ## One request through KRS
 
+The following sequence describes the R1 design. The [current I1 guest](#echo-fixture)
+uses fixed launch grants without a supervisor.
+
 ```text
 Userspace
   Probe ── resolve "echo" ──► Supervisor ◄── ready ── Echo
@@ -93,7 +96,7 @@ and usable `[8192, 12288)` must fail. See the [protocol notes](research.md#boot-
 The [frame allocator](../kernel/src/memory/frames.rs) validates the entire
 boot map and finds a contiguous run in a usable entry below 4 GiB. It
 skips frame zero and every page intersecting an occupied interval.
-The U1 QEMU fixture uses 12 frames (48 KiB). The loader already reserves
+The supervisor-only `u1-memory` fixture uses 12 frames (48 KiB). The loader already reserves
 its live objects in the map. No other allocator is active.
 
 The [table builder](../kernel/src/memory/paging.rs) assigns each frame to
@@ -132,7 +135,7 @@ and uses 64 private frames for the two roots, tables and user pages. Each
 task gets RX text at `0x400000` and a 64 KiB RW/NX stack ending at
 `0x80000000` above an unmapped guard. Only Heartbeat maps `0x600000`.
 Both roots share a supervisor subtree for the kernel image with separate
-RX, R/NX and RW/NX pages and no direct map. The spin guest also maps the
+RX, R/NX and RW/NX pages and no direct map. The spin and stack timer guests also map the
 local APIC. The switch requires WP and NXE, with PCID and PGE off.
 
 Every guest maps the [QEMU HPET](https://raw.githubusercontent.com/qemu/qemu/master/include/hw/timer/hpet.h)
@@ -163,7 +166,19 @@ at zero.
 | `u1-clock` | Two successful clock calls with strictly increasing values before the kernel read fault |
 | `u1-return` | Probe calls from the stack guard and the kernel refuses to restore that frame |
 | `u1-rollback` | Before the first tick, failed staging releases all frames. The retry runs the kernel read case |
+| `u1-guard` | Probe reads its unmapped guard at `0x7ffef000`, page fault code 4 |
+| `u1-stacks` | Heartbeat syscall, Heartbeat timer, first tick, Probe syscall and Probe preemption in order |
+| `u1-kguard` | Kernel load from Probe’s supervisor guard, fault code 0 on IST3 and terminal exit 37 |
+| `u1-ist` | CPL0 software interrupt `0x81` on IST1 and terminal exit 37 |
 | `u1-downgrade` | A second write to `0x800000` after revocation raises page fault code 7 |
+
+The two terminal fixtures inject their events while handling Probe’s
+denied tick. The [handler](../kernel/src/arch/x86_64/users/traps.rs)
+checks saved CS, vector, error and exact stack location. The kernel
+guard case also checks CR2. Neither terminal guest may resume Heartbeat
+or print a success marker. The timer fixture checks CR3 and exact
+frame address on each entry and resumes Heartbeat with its registers
+preserved after its interrupt.
 
 The downgrade fixture gives Probe one private RW/NX scratch page.
 After Probe writes 42, the denied tick provides a kernel entry point.
@@ -176,8 +191,8 @@ failure instruction at `0x400208`. The runner rejected that attempt.
 
 The kernel checks the vector, saved privilege and error code along with
 the page address or restricted instruction site before reporting a fault.
-It stops scheduling Probe and switches to the original Heartbeat root
-and stack. Heartbeat checks its saved register and tick return values.
+For a recoverable user fault it stops scheduling Probe and switches
+to the original Heartbeat root and stack. Heartbeat checks its saved register and tick return values.
 On its next clock call, the [cleanup path](../kernel/src/arch/x86_64/users/resources.rs)
 checks the active root and revokes Probe's root. A temporary supervisor
 window maps one inactive frame at a time with execute disabled. The
@@ -185,14 +200,46 @@ kernel invalidates the window on each change, clears and reads back
 every frame and releases ownership only after all checks succeed.
 Failure leaves the allocation unavailable and ends the guest.
 
-The kernel expects 23 recovered frames or 25 with the downgrade page
-and its extra table. It clears Probe's fixed kernel stack and emits
+The kernel expects 23 recovered frames or 25 when Probe has an extra
+page and table in the downgrade or Echo guest. It clears Probe's fixed kernel stack and emits
 `KRS_PROBE_RECLAIMED`. Heartbeat must still see advancing guest time,
 its original stack word and private data before its second tick.
-The runner requires the exact ordered markers, QMP shutdown and exit 33.
+For these recovery runs the runner requires the exact ordered markers,
+QMP shutdown and exit 33.
 An unexpected trap fails the guest. This fixed sequence leaves general
 scheduling, dynamic process reuse and the remaining
 [privilege tests](security-architecture.md#before-user-entry) open.
+
+## Echo fixture
+
+The `i1-echo` guest validates three fixed ELFs and reserves a 96-frame
+arena. [Probe](../kernel/src/user/client.S) and [Echo](../kernel/src/user/echo.S)
+start with local handle 1 in `rdi`. The [endpoint](../kernel/src/ipc.rs)
+and [adapter](../kernel/src/arch/x86_64/users/ipc.rs) bind authority to
+the task identified by CR3 and its kernel stack. Probe can call and
+close. Echo can receive and use a fresh reply right once. Heartbeat has
+no endpoint grant. Closing the call handle or stopping Probe revokes it.
+
+Probe tries to receive, supplies a destination crossing from its private
+RW page at `0x3ff000` into RX text, submits 65 bytes and supplies an
+expired deadline. It requires the documented errors and compares the
+whole rejected 64-byte destination. It then calls with zero and 64 bytes.
+The [buffer checks](../kernel/src/ipc/buffers.rs) rely on the immutable
+launch layout and validate both ends before copying. Stack buffers span
+two pages. Request data is snapshotted before switching to Echo.
+
+The kernel rejects Echo’s forbidden grant and oversized reply. Echo
+retries with the original right. The kernel copies the returned bytes under
+the caller’s root, restores Echo’s root and resumes Probe. On its next
+activation Echo verifies the consumed right is stale. Probe checks all
+returned bytes, closes its handle and verifies a later call is stale.
+It faults on its guard so the independent Heartbeat checks cleanup.
+
+The fixed guest switches directly between one caller and Echo. Receive
+attempts require queued work. Deadlines are checked on transitions.
+The [call lifetime](#call-lifetime) and [waiter](#a-waiter-must-see-the-event)
+sections describe the full target including concurrent callers and
+asynchronous timeout handling. See [I1 status](roadmap.md#i1).
 
 ## Rules the kernel must enforce
 

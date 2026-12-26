@@ -89,3 +89,34 @@ class Boot(unittest.TestCase):
         self.assertEqual(classify("u1-kernel", data, before + fault + after)[1], "passed")
         for variant in ("u1-foreign", "u1-readonly", "u1-spin"):
             self.assertEqual(classify(variant, data, before + fault + after)[1], "failed")
+
+    def test_emergency_requires_exact_stack_label_and_terminal_exit(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=37)
+        for variant, marker in [("u1-kguard", b"KRS_KERNEL_GUARD_IST3\n"),
+                                ("u1-ist", b"KRS_EMERGENCY_IST1\n")]:
+            serial = b"KRS_HEARTBEAT_1\n" + marker
+            self.assertEqual(classify(variant, data, serial)[1], "passed")
+            for bad in (b"", marker, serial + b"KRS_BOOT_OK\n"):
+                self.assertEqual(classify(variant, data, bad)[1], "failed")
+            data.reset = True
+            self.assertEqual(classify(variant, data, serial)[1], "failed")
+            data.reset = False
+
+    def test_echo_requires_delivery_and_later_heartbeat(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
+        serial = (b"KRS_HEARTBEAT_1\nKRS_PROBE_CLOCK\nKRS_IPC_EMPTY\nKRS_IPC_STALE\nKRS_IPC_64\n"
+                  b"KRS_IPC_CLOSED\nKRS_PROBE_GUARD_PF\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\nKRS_BOOT_OK\n")
+        self.assertEqual(classify("i1-echo", data, serial)[1], "passed")
+        for marker in serial.splitlines(keepends=True):
+            self.assertEqual(classify("i1-echo", data, serial.replace(marker, b""))[1], "failed")
+
+    def test_stack_labels_must_match_the_interrupted_task(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
+        serial = (b"KRS_HEARTBEAT_GATE\nKRS_HEARTBEAT_TIMER\nKRS_HEARTBEAT_1\n"
+                  b"KRS_PROBE_GATE\nKRS_PROBE_PREEMPTED\nKRS_PROBE_RECLAIMED\n"
+                  b"KRS_HEARTBEAT_2\nKRS_BOOT_OK\n")
+        self.assertEqual(classify("u1-stacks", data, serial)[1], "passed")
+        for wrong in (serial.replace(b"HEARTBEAT_TIMER", b"PROBE_PREEMPTED"),
+                      serial.replace(b"KRS_PROBE_GATE\n", b""),
+                      serial.replace(b"KRS_HEARTBEAT_GATE\n", b"")):
+            self.assertEqual(classify("u1-stacks", data, wrong)[1], "failed")

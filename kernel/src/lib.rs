@@ -1,6 +1,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod ipc;
+
 pub mod memory {
     pub mod frames;
     pub mod map;

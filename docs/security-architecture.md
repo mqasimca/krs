@@ -79,14 +79,16 @@ A valid entry must lie in file-backed executable bytes.
 
 The initial fixture reserves the first 64 KiB and permits load ranges
 in `[0x10000, 0x7ffef000)`. The next 4 KiB is a guard below a 64 KiB
-stack ending at 2 GiB. These are provisional limits for the first user
-linker script. The validator reserves addresses only. No pages are mapped.
+stack ending at 2 GiB. These are the limits for the current fixed fixtures. The validator
+reserves addresses only. The [guest launcher](../kernel/src/arch/x86_64/users.rs)
+accepts a narrower subset with one RX page at `0x400000`. It maps the
+stack and any role-specific data pages separately.
 
 For example, text ending at `0x400400` and writable data beginning there
 share a 4 KiB page. Reject this layout even though their byte ranges are
 disjoint. Moving the data to `0x401000` with a matching file offset
-resolves the conflict. Reuse the validated immutable bytes when the
-guest loader is implemented.
+resolves the conflict. The guest loader copies from the same immutable
+bytes that passed validation.
 
 ## Before user entry
 
@@ -158,6 +160,10 @@ the kernel owns the full exception path.
   diagnostic without allocation, waiting for a contested lock or
   trusting the failed stack. End the VM even if the record cannot be
   emitted. Do not unwind through an interrupt frame.
+
+The [U1-ABI guests](architecture.md#ring-3-fixtures) check this path
+with `u1-stacks`, `u1-guard`, `u1-kguard` and `u1-ist`. IST1 is tested
+with a controlled kernel-only gate. A real double fault remains untested.
 
 For U1-ABI, alternate processes and take a syscall and timer interrupt
 from each. Check the expected stack owner with per-run labels. In separate

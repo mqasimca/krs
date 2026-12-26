@@ -3,7 +3,7 @@ use super::{EDIT, NX, TABLES, top};
 use core::arch::asm;
 use krs_kernel::memory::frames::{Active, Space::Probe};
 
-pub(super) static mut LIVE: Option<Active<64>> = None;
+pub(super) static mut LIVE: Option<Active<{ super::FRAMES }>> = None;
 
 /// # Safety
 /// On Heartbeat's kernel stack after switching away from Probe. IF clear,
@@ -37,7 +37,7 @@ pub(super) unsafe fn reap(root: u64) -> bool {
         };
         let stack = (top(Probe as usize) - 16384) as *mut u8;
         stack.write_bytes(0, 16384);
-        let expected = if cfg!(feature = "u1-downgrade") {
+        let expected = if cfg!(any(feature = "u1-downgrade", feature = "i1-echo")) {
             25
         } else {
             23

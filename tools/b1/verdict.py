@@ -19,9 +19,16 @@ RESET = b"KRS_INJECT_RESET\n"
 PANIC = b"KRS_PANIC\n"
 HANG = b"KRS_INJECT_HANG\n"
 EXPECTED = {
+    "i1-echo": ("guest-shutdown", b"KRS_HEARTBEAT_1\nKRS_PROBE_CLOCK\nKRS_IPC_EMPTY\nKRS_IPC_STALE\nKRS_IPC_64\n"
+                b"KRS_IPC_CLOSED\nKRS_PROBE_GUARD_PF\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\n" + OK, 33),
+    "u1-kguard": ("kernel-fault", b"KRS_HEARTBEAT_1\nKRS_KERNEL_GUARD_IST3\n", 37),
+    "u1-ist": ("kernel-fault", b"KRS_HEARTBEAT_1\nKRS_EMERGENCY_IST1\n", 37),
+    "u1-stacks": ("guest-shutdown", b"KRS_HEARTBEAT_GATE\nKRS_HEARTBEAT_TIMER\nKRS_HEARTBEAT_1\n"
+                  b"KRS_PROBE_GATE\nKRS_PROBE_PREEMPTED\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\n" + OK, 33),
     **{name: ("guest-shutdown", b"KRS_HEARTBEAT_1\nKRS_PROBE_" + marker
               + b"\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\n" + OK, 33)
-       for name, marker in (("u1-kernel", b"KERNEL_READ_PF"),
+       for name, marker in (("u1-guard", b"GUARD_PF"),
+                            ("u1-kernel", b"KERNEL_READ_PF"),
                             ("u1-foreign", b"FOREIGN_READ_PF"),
                             ("u1-readonly", b"READONLY_WRITE_PF"),
                             ("u1-clock", b"CLOCK\nKRS_PROBE_CLOCK\nKRS_PROBE_KERNEL_READ_PF"),
@@ -52,6 +59,8 @@ def classify(variant, data, serial):
         observation = "panic"
     elif lines.count(OK) > 1:
         observation = "duplicate-marker"
+    elif data.running and data.exit == 37 and variant in ("u1-kguard", "u1-ist"):
+        observation = "kernel-fault"
     elif data.running and data.exit not in (None, 33):
         observation = "wrong-exit"
     elif data.running and data.shutdown and data.shutdown != ["guest-shutdown"]:

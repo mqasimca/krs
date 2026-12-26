@@ -3,15 +3,19 @@
 [Architecture](architecture.md) · [Threat model](threat-model.md) · [Milestones](roadmap.md)
 
 **Draft v1 for x86_64.** These are proposed assignments for the first
-experiment. The [Ring 3 fixtures](architecture.md#ring-3-fixtures) implement only
-`clock` and `tick` at vector `0x80`. They have no initial handles.
+experiment. The [U1 fixtures](architecture.md#ring-3-fixtures) implement
+`clock` and `tick` at vector `0x80`. The [I1 guest](architecture.md#echo-fixture)
+adds operations 16–19. Probe receives a call handle and Echo a receive
+handle in `rdi` at launch. Both values are 1 in their respective tasks.
+The remaining initial general registers except RSP are zero.
 An unimplemented operation returns `UnknownOp` (1) and clears both
 result registers. The caller resumes without a scheduling change or new
 authority. A Probe syscall with a bad stack pointer and otherwise valid
 user context stops Probe after the denial check. Unexpected frame
 corruption or a kernel trap fails the guest. Build the kernel and runtime together.
-Keep numbers in `crates/abi` and raw entry code in the architecture adapter
-and `crates/runtime`. Service message formats belong in `crates/protocol`.
+The current fixtures use assembly and the kernel’s architecture adapter.
+The planned shared crates are `crates/abi` for numbers, `crates/runtime`
+for wrappers and `crates/protocol` for service message formats.
 
 ## Entry and return
 
@@ -152,7 +156,9 @@ reject that return before `iretq` and resume Heartbeat.
 I1 must test exact lengths 0, 64 and 65, a
 cross-page rejection and the I1 [race cases](architecture.md#call-lifetime).
 Exercise lookup and delegation once R1 adds the supervisor.
-Before U1, settle process entry, memory ranges and initial handle delivery.
+The first guest attempts receive only with a queued request. The host
+endpoint returns `Busy` on an empty attempt. Blocking receive and
+timer-driven wakeups are pending.
 Before R1, assign operations for template launch, readiness, publication,
 endpoint administration, stopping a starting child and reaping a dead one.
 Provide one bounded wait across lookup endpoints, reserved child events

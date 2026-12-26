@@ -6,8 +6,13 @@ publish = false
 
 [features]
 guest = []
+i1-echo = ["u1-users"]
 u1-users = ["guest"]
 u1-rollback = ["u1-kernel"]
+u1-guard = ["u1-users"]
+u1-kguard = ["u1-users"]
+u1-ist = ["u1-users"]
+u1-stacks = ["u1-users"]
 u1-clock = ["u1-users"]
 u1-return = ["u1-users"]
 u1-kernel = ["u1-users"]

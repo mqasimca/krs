@@ -191,3 +191,28 @@ fn downgrade_requires_a_protection_write_to_the_scratch_page() {
         Event::Fatal
     );
 }
+
+#[test]
+fn distinguish_user_guard_and_each_timer_owner() {
+    use krs_kernel::process::entry::Phase;
+    let t = Trap {
+        vector: 14,
+        error: 4,
+        ..Trap::initial(0x400200)
+    };
+    assert_eq!(event(Probe, t, 0x7ffef000, 0), Event::Guard);
+    assert_eq!(event(Heartbeat, t, 0x7ffef000, 0), Event::Fatal);
+    assert_eq!(event(Probe, t, 0x7ffef001, 0), Event::Fatal);
+    assert_eq!(Phase::Denied.advance(Event::Guard, 0), Some(Phase::Resumed));
+    let irq = Trap {
+        vector: 32,
+        error: 0,
+        ..t
+    };
+    assert_eq!(event(Heartbeat, irq, 0, 0), Event::WitnessTimer);
+    assert_eq!(
+        Phase::Start.advance(Event::WitnessTimer, 0),
+        Some(Phase::Start)
+    );
+    assert_eq!(Phase::Denied.advance(Event::Timer, 1), Some(Phase::Resumed));
+}

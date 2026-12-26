@@ -136,7 +136,7 @@ impl<const N: usize> Memory<'_, N> {
 }
 
 impl<const N: usize> Memory<'_, N> {
-    /// Build the two tasks in a fresh arena. An aborted attempt leaves
+    /// Build the launch list in a fresh arena. An aborted attempt leaves
     /// no owner or published root. The next allocation clears each frame.
     pub fn stage_users<T>(
         &mut self,
@@ -149,11 +149,12 @@ impl<const N: usize> Memory<'_, N> {
         if result.is_err() {
             self.destroy(Space::Probe);
             self.destroy(Space::Heartbeat);
+            self.destroy(Space::Echo);
         }
         result
     }
 
-    /// Consume both inactive roots. Replace all borrowed upper entries
+    /// Consume the inactive roots. Replace all borrowed upper entries
     /// with a single supervisor-only subtree, then turn the private text
     /// pages RX. The caller must supply a disjoint kernel-only PDPT and
     /// flush the boot mappings before executing either task.
@@ -165,8 +166,11 @@ impl<const N: usize> Memory<'_, N> {
         {
             return Err(Error::InvalidAddress);
         }
-        let mut roots = [0; 2];
-        for space in [Space::Probe, Space::Heartbeat] {
+        let mut roots = [0; 3];
+        for space in [Space::Probe, Space::Heartbeat, Space::Echo] {
+            if space == Space::Echo && self.roots[space as usize].is_none() {
+                continue;
+            }
             let root = self.roots[space as usize].ok_or(Error::Unmapped)?;
             let (table, index) = self.leaf(space, TEXT)?;
             self.pages[root][256..].fill(0);

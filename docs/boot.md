@@ -125,7 +125,7 @@ administration or evidence sealing from the [image trust plan](image-trust.md).
    Keep bootloader-reclaimable memory reserved for all of B1.
 5. Keep maskable interrupts disabled while the interrupt table and stacks
    are unavailable. Emit the marker once, on a complete serial line, only
-   after validation succeeds. Before U1, replace the boot mappings using
+   after validation succeeds. Ring 3 guests replace the boot mappings using
    the [user entry checks](security-architecture.md#before-user-entry).
 
 Run `cargo test --locked --test boot_handoff` for the [numeric checks](../kernel/src/boot/handoff.rs).

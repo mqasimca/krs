@@ -2,7 +2,7 @@
 use super::{APIC, EDIT, resources, time, top, traps};
 use crate::serial;
 use krs_kernel::{
-    memory::frames::Space::{self, Heartbeat, Probe},
+    memory::frames::Space::{self, Echo, Heartbeat, Probe},
     process::entry::{Event, Phase, SCRATCH, Trap, event},
 };
 
@@ -10,7 +10,7 @@ static mut PHASE: Phase = Phase::Start;
 
 #[repr(C)]
 pub(super) struct Frame {
-    regs: [u64; 15],
+    pub(super) regs: [u64; 15],
     trap: Trap,
 }
 const _: () = assert!(size_of::<Frame>() == 176);
@@ -35,6 +35,10 @@ pub(super) unsafe fn prepare(owner: Space, trap: Trap) {
             regs: [0; 15],
             trap,
         });
+        // Initial handle 1 is local to each I1 task. Heartbeat has no IPC grant.
+        if cfg!(feature = "i1-echo") && owner != Heartbeat {
+            (*frame(owner)).regs[5] = 1;
+        }
     }
 }
 
@@ -44,11 +48,18 @@ fn fail() -> ! {
 }
 
 fn apic(offset: u64, value: u32) {
-    // SAFETY: Spin-only supervisor UC page at the checked xAPIC base.
+    // SAFETY: Timer fixture supervisor UC page at the checked xAPIC base.
     // All callers use aligned, writable 32-bit local APIC registers.
     unsafe {
         ((APIC + offset) as *mut u32).write_volatile(value);
     }
+}
+
+fn arm_timer() {
+    apic(0xf0, 0x1ff);
+    apic(0x3e0, 3);
+    apic(0x320, 32);
+    apic(0x380, 1_000_000);
 }
 
 /// # Safety
@@ -65,7 +76,7 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
         };
         (live.roots(), PHASE)
     };
-    let Some(owner) = [Probe, Heartbeat]
+    let Some(owner) = [Probe, Heartbeat, Echo]
         .into_iter()
         .find(|&s| roots[s as usize] == root && stack == frame(s))
     else {
@@ -94,6 +105,10 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
                 fail()
             };
             result = ns;
+            if cfg!(feature = "u1-stacks") && phase == Phase::Start {
+                serial::emit(b"KRS_HEARTBEAT_GATE\n");
+                arm_timer();
+            }
             if owner == Probe {
                 serial::emit(b"KRS_PROBE_CLOCK\n");
             }
@@ -110,14 +125,28 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
         Event::Tick => {
             serial::emit(b"KRS_HEARTBEAT_1\n");
             if cfg!(feature = "u1-spin") {
-                apic(0xf0, 0x1ff);
-                apic(0x3e0, 3);
-                apic(0x320, 32);
-                apic(0x380, 1_000_000);
+                arm_timer();
             }
             Probe
         }
         Event::Denied => {
+            if cfg!(feature = "u1-stacks") {
+                serial::emit(b"KRS_PROBE_GATE\n");
+                arm_timer();
+            }
+            if cfg!(feature = "u1-kguard") {
+                // SAFETY: Defined assembly load from the non-present first
+                // page of Probe's kernel stack. Only the IST handler may exit.
+                unsafe {
+                    core::arch::asm!("mov rax, [{}]","ud2",in(reg) top(Probe as usize)-20480,options(noreturn));
+                }
+            }
+            if cfg!(feature = "u1-ist") {
+                // SAFETY: CPL0-only gate on IST1, no return or unwinding.
+                unsafe {
+                    core::arch::asm!("int 0x81", "ud2", options(noreturn));
+                }
+            }
             if cfg!(feature = "u1-downgrade") {
                 // SAFETY: Probe owns the active CR3 and IF is clear. EDIT
                 // maps its private PT. SCRATCH is entry zero. No other CPU
@@ -134,6 +163,14 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
                 }
             }
             Probe
+        }
+        #[cfg(feature = "i1-echo")]
+        Event::Unknown if (16..=19).contains(&saved.regs[0]) => {
+            // SAFETY: Matched the current frame and active CR3. IF is
+            // clear and the mappings cannot change during the transaction.
+            let target = unsafe { super::ipc::invoke(owner, saved, roots) };
+            // SAFETY: IF remains clear and only initialized frames are selected.
+            return unsafe { resume(target, roots, phase) };
         }
         Event::Unknown => {
             if owner == Probe {
@@ -165,21 +202,43 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
             serial::emit(b"KRS_PROBE_READONLY_WRITE_PF\n");
             Heartbeat
         }
-        Event::Timer if cfg!(feature = "u1-spin") => {
+        Event::Guard => {
+            #[cfg(feature = "i1-echo")]
+            // SAFETY: Probe is being stopped with IF clear and no IPC borrow.
+            unsafe {
+                super::ipc::retire();
+            }
+            serial::emit(b"KRS_PROBE_GUARD_PF\n");
+            Heartbeat
+        }
+        Event::WitnessTimer if cfg!(feature = "u1-stacks") && saved.regs[14] != 0 => {
+            apic(0xb0, 0);
+            serial::emit(b"KRS_HEARTBEAT_TIMER\n");
+            saved.trap.flags &= !(1 << 16);
+            Heartbeat
+        }
+        Event::Timer if cfg!(any(feature = "u1-spin", feature = "u1-stacks")) => {
             apic(0xb0, 0);
             serial::emit(b"KRS_PROBE_PREEMPTED\n");
             Heartbeat
         }
         _ => fail(),
     };
-    saved.regs[0] = observed.status();
-    saved.regs[2] = result;
-    saved.regs[10] = 0;
+    if observed != Event::WitnessTimer {
+        saved.regs[0] = observed.status();
+        saved.regs[2] = result;
+        saved.regs[10] = 0;
+    }
+    // SAFETY: Only the current handler may switch frames with IF clear.
+    unsafe { resume(target, roots, next) }
+}
+
+unsafe fn resume(target: Space, roots: [u64; 3], next: Phase) -> Resume {
     let stack = frame(target);
-    // SAFETY: Both frames were initialized before entry and remain on
+    // SAFETY: All selected frames were initialized before entry and remain on
     // distinct supervisor stacks. Commit RSP0 while IF remains clear.
     unsafe {
-        if !(*stack).trap.resumable() {
+        if roots[target as usize] == 0 || !(*stack).trap.resumable() {
             fail();
         }
         PHASE = next;

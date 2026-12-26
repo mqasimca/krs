@@ -83,10 +83,10 @@ toolchain change. It does not cover debug builds or future U1 stacks.
 The [reviewed](../tools/b1/reviewed.json) `u1-memory` image still uses
 the 64 KiB bootstrap stack. The physical pool lives in usable RAM.
 For this linked ELF the entry word, six saved registers and stack
-adjustments of `0x1000` and `0xc08` consume 7,232 bytes. The largest
+adjustments of `0x1000` and `0xc18` consume 7,248 bytes. The largest
 additional path is the call to `map_zeroed` with six register saves and
 56 local bytes, followed by up to 40 bytes for the panic chain. The
-conservative total is **7,384 bytes**. The indirect call slot at
+conservative total is **7,400 bytes**. The indirect call slot at
 `0xffffffff800050a8` resolves to the stackless `memset` routine.
 The CR3 switch, load and restore use no stack. No interrupt nesting or
 user transition is permitted here. Repeat the disassembly review with
@@ -94,30 +94,43 @@ user transition is permitted here. Repeat the disassembly review with
 
 ## Ring 3 stack review
 
-For the eleven Ring 3 [pinned guests](../tools/b1/reviewed.json), the
-bootstrap bound is **4,096 bytes**. In the linked `b1` disassembly
-the entry word, pushes and local reservation total at most 3,536 bytes.
-The rollback build uses 3,456 bytes and has a separate staging frame
-of 312 bytes plus its return address. Below either entry or staging,
-allow 120 bytes plus a return address for the largest callee and
-another 80 bytes for nested leaf and panic paths. The separate ELF
-validation chain uses 56 and 80 bytes plus two return addresses.
-Indirect calls resolve to stackless `memset` and `memcpy` at slots
-`0x5198` and `0x51b8` relative to the kernel base. Rollback uses
-`0x51a0` for `memcpy`. Descriptor setup includes two temporary pushes
-for the far return within its 40 bytes.
+The [reviewed images](../tools/b1/reviewed.json) use a **4,096-byte**
+bootstrap bound for the fifteen U1 Ring 3 guests and **4,608 bytes**
+for `i1-echo`. In the linked `b1` disassembly U1 uses at most 3,552
+bytes including the entry word. Rollback uses 3,488 bytes with another
+320 for staging. Echo uses 3,600 bytes with another 384 for staging.
+Below either entry or staging, allow 120 bytes plus a return word for
+the largest callee and another 80 bytes for nested leaf and panic paths.
+The separate ELF validation chain uses 56 and 80 bytes plus two return
+addresses. Descriptor setup includes two temporary pushes in at most 56 bytes.
+
+Indirect calls resolve to stackless `memset` and `memcpy`. The table
+gives the slots relative to the kernel base in that order.
+
+| Guest | Clear | Copy |
+| --- | --- | --- |
+| U1 Ring 3 default | `0x51a0` | `0x51c0` |
+| `u1-rollback` | `0x61a0` | `0x61a8` |
+| `u1-ist` | `0x51a8` | `0x51c8` |
+| `u1-stacks` | `0x61a0` | `0x61c0` |
+| `i1-echo` | `0x72b0` | `0x72b8` |
 
 Each task has a 16 KiB kernel stack with a 4 KiB guard. From aligned
 RSP0 the hardware frame, normalized error and vector and 15 saved
-registers occupy 176 bytes. Dispatch uses another 8-byte return address
-and 72 bytes of saved state. Calls to clear the stack or report a
-terminal failure add one 8-byte return address. Allow another
-128 bytes for alignment and a terminal kernel fault. Interrupt gates
-keep IF clear until `iretq`. Double fault, NMI and default fatal gates
-use three separate guarded 16 KiB IST stacks. Each accepts one terminal
-entry of at most 48 bytes and exits in assembly without a Rust call.
-No nested recovery is supported. These bounds apply to this single-CPU
-profile and must be reviewed again when the linked images change.
+registers occupy 176 bytes. Add the dispatch return address, up to
+88 bytes for U1 dispatch or 520 for I1 and 128 for callees including
+the panic chain. Reserve another 128 bytes for alignment and a terminal
+kernel fault. The I1 copy temporarily selects a validated root with
+interrupts masked. The stack stays mapped and the instruction block
+uses no stack space.
+
+Interrupt gates keep IF clear until `iretq`. Double fault, NMI and
+default fatal gates use three separate guarded 16 KiB IST stacks.
+Default fatal entry uses up to 48 bytes and exits in assembly. The
+two diagnostic fixtures use 56 bytes for a normalized frame, eight
+bytes of alignment and an eight-byte return address for a stackless
+terminal handler. No nested recovery is supported. Recheck these
+single-CPU bounds whenever a linked image changes.
 
 ## Kernel stack bounds
 

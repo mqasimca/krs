@@ -27,7 +27,7 @@ starts Echo and Heartbeat. The client, Probe, sends a request that triggers
 an Echo crash. The supervisor starts a fresh instance while Heartbeat
 reports its own progress.
 
-> **B1 verified locally · U1 in progress** · KRS boots in QEMU and resumes Heartbeat after a Ring 3 Probe faults or spins. There is no plugin SDK or benchmark result yet.
+> **B1 verified locally · U1 and I1 in progress** · KRS boots in QEMU, isolates user faults and runs a [capability-based Echo exchange](docs/architecture.md#echo-fixture) between separate Ring 3 tasks. There is no plugin SDK or benchmark result yet.
 
 ## What would count as success?
 
@@ -115,7 +115,7 @@ a fresh single-CPU guest from the repository root.
 python3 -B tools/b1/run.py normal
 ```
 
-A passing run requires one `KRS_BOOT_OK` serial line, a QMP guest
+A passing normal boot requires one `KRS_BOOT_OK` serial line, a QMP guest
 shutdown and exit 33. The runner prints a JSON result and the location
 of the saved evidence. Try `reset-after-marker` to see why the marker
 alone cannot prove a successful boot.
@@ -131,12 +131,18 @@ python3 -B tools/b1/run.py u1-memory
 ```
 
 With GNU binutils for x86_64, run the [Ring 3 tests](docs/architecture.md#ring-3-fixtures).
-Each boot must show two Heartbeat ticks separated by the expected Probe
-event and reclamation of its frames. Heartbeat checks that guest time
+In a successful user recovery run, Heartbeat checks that guest time
 advanced and its private data survived cleanup before the second tick.
+The two terminal tests, `u1-kguard` and `u1-ist`, require the expected
+emergency stack label and exit 37. A reset or normal boot fails them.
+
+For a focused [I1](docs/roadmap.md#i1) check, run `cargo test --locked --test ipc`
+and `python3 -B tools/b1/run.py i1-echo --verify tools/b1/reviewed.json`.
+Probe checks both empty and 64-byte replies, rejected operations and
+revocation. Echo is a fixed assembly service in this experiment.
 
 ```sh
-for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade u1-clock u1-return u1-rollback; do
+for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade u1-clock u1-return u1-rollback u1-guard u1-kguard u1-ist u1-stacks i1-echo; do
     python3 -B tools/b1/run.py "$variant" --verify tools/b1/reviewed.json || exit $?
 done
 ```

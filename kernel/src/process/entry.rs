@@ -58,6 +58,8 @@ pub enum Event {
     PortBlocked,
     DowngradedWrite,
     Timer,
+    WitnessTimer,
+    Guard,
     Fatal,
 }
 
@@ -72,7 +74,7 @@ impl Event {
 }
 
 pub fn event(owner: Space, mut trap: Trap, address: u64, op: u64) -> Event {
-    // QEMU also saves RF on hardware IRQs. These frames are never resumed.
+    // QEMU also saves RF on hardware IRQs. The adapter clears RF before a timer return.
     if matches!(trap.vector, 7 | 13 | 14 | 32) {
         trap.flags &= !(1 << 16);
     }
@@ -102,6 +104,8 @@ pub fn event(owner: Space, mut trap: Trap, address: u64, op: u64) -> Event {
         (Probe, 14, 5, KERNEL, _) => Event::KernelRead,
         (Probe, 14, 4, FOREIGN, _) => Event::ForeignRead,
         (Probe, 14, 7, TEXT, _) => Event::ReadOnlyWrite,
+        (Probe, 14, 4, super::GUARD, _) => Event::Guard,
+        (Heartbeat, 32, 0, _, _) => Event::WitnessTimer,
         (Probe, 32, 0, _, _) => Event::Timer,
         _ => Event::Fatal,
     }
@@ -125,6 +129,7 @@ impl Phase {
             (Self::Complete, _, _) => None,
             (Self::Resumed, Event::Clock, _) => Some(Self::Reclaimed),
             (_, Event::Unknown | Event::Clock, _) => Some(self),
+            (Self::Start, Event::WitnessTimer, _) => Some(Self::Start),
             (Self::Start, Event::Tick, 1) => Some(Self::Running),
             (Self::Running, Event::Denied, _) => Some(Self::Denied),
             (
@@ -135,10 +140,11 @@ impl Phase {
                 | Event::VectorBlocked
                 | Event::PortBlocked
                 | Event::DowngradedWrite
+                | Event::Guard
                 | Event::InvalidReturn,
                 _,
             )
-            | (Self::Running, Event::Timer, 1..) => Some(Self::Resumed),
+            | (Self::Running | Self::Denied, Event::Timer, 1..) => Some(Self::Resumed),
             (Self::Reclaimed, Event::Tick, 2) => Some(Self::Complete),
             _ => None,
         }

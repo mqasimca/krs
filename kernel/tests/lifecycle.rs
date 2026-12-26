@@ -138,7 +138,7 @@ fn retire_only_after_switch_and_release_only_after_scrubbing() {
         }
         let expected = [0x100000, 0x101000, 0x102000, 0x103000, 0x104000];
         assert_eq!(seen, expected[..if fail { 3 } else { 5 }]);
-        assert_eq!(live.roots(), [0, 0x105000]);
+        assert_eq!(live.roots(), [0, 0x105000, 0]);
         assert_eq!(live.available(), if fail { 0 } else { 5 });
         assert_eq!(ram[9], [0xdead; 512]);
     }

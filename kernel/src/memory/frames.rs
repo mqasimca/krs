@@ -1,6 +1,4 @@
-//! Single-CPU U1 arena. Frame numbers stay private to one allocator.
-//! The only roles with private address spaces in the initial launch list
-//! are Probe and Heartbeat. No caller-supplied physical address grants access.
+//! Single-CPU arena for Probe, Heartbeat and optional Echo.
 
 use super::map::{self, Entry, Kind, MapError};
 use core::ops::Range;
@@ -12,6 +10,7 @@ pub(super) const PAGE: u64 = 4096;
 pub enum Space {
     Probe,
     Heartbeat,
+    Echo,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -44,7 +43,7 @@ impl<const N: usize> Region<N> {
             base: self.base,
             pages,
             owners: [None; N],
-            roots: [None; 2],
+            roots: [None; 3],
         }
     }
 }
@@ -55,7 +54,7 @@ pub struct Memory<'a, const N: usize> {
     base: u64,
     pub(super) pages: &'a mut [Page; N],
     pub(super) owners: [Option<Space>; N],
-    pub(super) roots: [Option<usize>; 2],
+    pub(super) roots: [Option<usize>; 3],
 }
 
 impl<const N: usize> Memory<'_, N> {
@@ -126,12 +125,12 @@ fn first_fit(map: &[Entry], occupied: &[Range<u64>], count: u64) -> Result<u64, 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Active<const N: usize> {
     pub(super) base: u64,
-    pub(super) roots: [u64; 2],
+    pub(super) roots: [u64; 3],
     pub(super) owners: [Option<Space>; N],
 }
 
 impl<const N: usize> Active<N> {
-    pub fn roots(&self) -> [u64; 2] {
+    pub fn roots(&self) -> [u64; 3] {
         self.roots
     }
 

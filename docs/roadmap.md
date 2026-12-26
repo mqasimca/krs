@@ -7,14 +7,16 @@ The B1 kernel boots under the [local QEMU profile](boot.md#local-boot-checks).
 U1 runs two fixed user executables in QEMU. The [Ring 3 fixtures](architecture.md#ring-3-fixtures)
 check page faults, timer preemption, restricted instructions, port I/O,
 unknown operations, live permission changes, the guest clock, invalid
-stack returns and launch rollback. Each boot also checks reclamation.
+stack returns and launch rollback. Recoverable runs check reclamation.
+Terminal runs require an identified emergency stack. I1 adds a third
+user root for [Echo](architecture.md#echo-fixture).
 
 | ID | Status | Deliverable | Evidence required to close |
 | --- | --- | --- | --- |
 | D0 | In review | Design and experimental scope | Review isolation, build authority, ownership, recovery and the proposed Linux comparison |
 | B1 | Verified locally | Repeatable boot | Serial transcript and negative boot tests |
 | U1 | In progress | Isolated user processes | A faulting Probe and a continuing Heartbeat |
-| I1 | Planned | Bounded communication | Echo round trip and rejected invalid operations |
+| I1 | In progress | Bounded communication | Echo round trip and rejected invalid operations |
 | R1 | Planned | Supervised restart | Matched control and fault traces |
 | E1 | Planned | Reproducible report | Raw evidence, replayable analysis and failure totals |
 
@@ -77,22 +79,23 @@ readings and a user stack pointer in the guard page. The
 [lifecycle tests](../kernel/tests/lifecycle.rs) cover clock rollover,
 invalid return attribution, staging rollback and failed cleanup.
 
-**Cross the privilege boundary.** Use a fixed kernel launch list for Probe
-and Heartbeat until R1. The [ABI draft](syscall-abi.md) describes the
-implemented clock and tick subset and outstanding U1 checks.
-Demonstrate timer preemption with a spinning Probe. In separate runs attempt
-a kernel-page read and a write to a read-only page from user mode. Record
-the offending process and fault kind. Heartbeat must advance after each
-fault and the kernel must remain alive. Use [defined fault stimuli](memory-safety.md#fault-tests-must-have-defined-behavior).
-Check the [loader and translation
-cases](security-architecture.md#before-user-entry) and [ABI tests](syscall-abi.md#acceptance-and-open-decisions)
-before introducing IPC. Verify [stack ownership and fault attribution](security-architecture.md#exception-entry-and-failure)
-on both user and kernel entry. Only an ordinary user fault may be isolated
-by stopping the offending process.
+**Exception evidence.** The [stack fixtures](architecture.md#ring-3-fixtures)
+take a syscall and local APIC interrupt on each task's kernel stack.
+A user guard fault stops Probe. A kernel guard fault ends the VM on
+IST3. A controlled software interrupt tests IST1 separately. The IST1
+test does not induce a hardware double fault. General scheduling,
+`sleep_until`, `exit` and broader privilege tests remain open.
 
 ## I1
 
-**Make a bounded call.** Add Echo and give Probe a call handle at launch.
+**Implemented subset.** The `i1-echo` QEMU guest runs one Probe, Echo
+and Heartbeat. It exercises I1-COPY and successful and rejected calls.
+The [host tests](../kernel/tests/ipc.rs) exercise a second client,
+one-slot saturation, slot exhaustion, reply replay, cancellation and
+deadline ordering. Guest concurrency, blocked receive, deadline-driven
+wakeups and the bounded waiter exploration remain open.
+
+**Acceptance criteria.** Give Probe a call handle at launch.
 Exercise empty and maximum-size payloads, an oversized message, an invalid
 reply buffer spanning a writable page and a read-only page,
 wrong rights, a full queue, a timeout and a second use of a
@@ -156,8 +159,8 @@ including an interrupted record, overflow and a reset before export.
 
 ## Questions to resolve before expanding scope
 
-- **Before U1 guest entry** — Check the user link profile, entry state, memory ranges
-  and guest clock source. Validate time independently of scheduler ticks.
+- **Before closing I1** — Verify two-client scheduling, waiter registration
+  and timer-driven cancellation against the host lifetime tests.
 - **Before R1** — Freeze the management calls, launch record format,
   readiness and publication interface, resource ceilings and trace fields.
 - **Before measurement** — Freeze the schedule, thresholds and trace

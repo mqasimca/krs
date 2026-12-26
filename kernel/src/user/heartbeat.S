@@ -6,6 +6,11 @@ _start:
     or rax, r11
     jne bad
     mov r14, rcx
+ .ifdef STACKS
+    mov r15d, 50000000
+1:  dec r15
+    jne 1b
+.endif
     push 0x12345678
     mov qword ptr [0x600000], 0x76543210
     mov r12d, 1

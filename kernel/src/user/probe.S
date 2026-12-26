@@ -67,6 +67,13 @@ bad:
 // The single segment starts with 120 bytes of ELF headers.
 .org 0x188
 stimulus:
+.ifdef GUARD
+    mov rax, [0x7ffef000]
+.endif
+.ifdef STACKS
+1:  inc r12
+    jmp 1b
+.endif
 .ifdef VECTOR
     pxor xmm0, xmm0
 .endif

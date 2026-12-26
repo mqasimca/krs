@@ -1,6 +1,20 @@
 .section .text
 .global user_pf, user_gate, user_timer, user_fatal, user_restore
 .global user_nm, user_gp
+.global kernel_guard, emergency
+kernel_guard:
+    push 14
+    jmp terminal_entry
+emergency:
+    push 0
+    push 129
+terminal_entry:
+    cld
+    mov rdi, rsp
+    mov rsi, cr2
+    sub rsp, 8
+    call {terminal}
+    ud2
 user_nm:
     push 0
     push 7
@@ -68,6 +82,10 @@ user_restore:
     iretq
 user_fatal:
     cli
+    // One best-effort COM1 byte even if the current stack is unusable.
+    mov dx, 0x3f8
+    mov al, 33
+    out dx, al
     mov dx, 0xf4
     mov eax, 0x12
     out dx, eax

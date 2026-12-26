@@ -211,7 +211,7 @@ fn final_roots_drop_boot_aliases_and_seal_both_text_pages() {
     }
     assert_eq!(
         vm.finish_users(0x300000).unwrap().roots(),
-        [BASE, BASE + 5 * PAGE]
+        [BASE, BASE + 5 * PAGE, 0]
     );
     for root in [0, 5] {
         assert_eq!(ram[root][256..511], [0; 255]);
@@ -247,4 +247,19 @@ fn downgrade_requires_a_written_private_nx_page() {
     for bit in [0, 1, 2, 5, 6, 63] {
         assert_eq!(downgrade(dirty ^ (1 << bit)), None);
     }
+}
+
+#[test]
+fn echo_has_a_third_private_root() {
+    use krs_kernel::memory::frames::Space::Echo;
+    let mut ram = Box::new([[0; 512]; 15]);
+    let mut vm = Region::select(&[usable(15)], &[]).unwrap().attach(&mut ram);
+    for owner in [Probe, Heartbeat, Echo] {
+        vm.map_zeroed(owner, VA, ReadWrite).unwrap();
+    }
+    assert_eq!(
+        vm.finish_users(0x300000).unwrap().roots(),
+        [BASE, BASE + 5 * PAGE, BASE + 10 * PAGE]
+    );
+    assert_eq!(ram[13][0], BASE + 14 * PAGE + 5);
 }

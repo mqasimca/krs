@@ -15,6 +15,10 @@ fn build_users() {
     println!("cargo::rerun-if-changed=src/user");
     let out = env::var("OUT_DIR").unwrap();
     let variants: Vec<_> = [
+        "GUARD",
+        "KGUARD",
+        "IST",
+        "STACKS",
         "CLOCK",
         "RETURN",
         "KERNEL",
@@ -30,16 +34,26 @@ fn build_users() {
     .filter(|name| env::var_os(format!("CARGO_FEATURE_U1_{name}")).is_some())
     .collect();
     assert!(variants.len() <= 1, "select one U1 stimulus");
-    for name in ["heartbeat", "probe"] {
+    let ipc = env::var_os("CARGO_FEATURE_I1_ECHO").is_some();
+    assert!(!ipc || variants.is_empty(), "select one launch profile");
+    for name in ["heartbeat", "probe", "echo"] {
+        if name == "echo" && !ipc {
+            continue;
+        }
+        let source = if name == "probe" && ipc {
+            "client"
+        } else {
+            name
+        };
         let obj = format!("{out}/{name}.o");
         let mut assembler = Command::new("as");
-        if name == "probe" {
+        if (name == "probe" && !ipc) || variants.contains(&"STACKS") {
             let variant = variants.first().copied().unwrap_or("KERNEL");
             assembler.args(["--defsym", &format!("{variant}=1")]);
         }
         assert!(
             assembler
-                .args(["--64", "-o", &obj, &format!("src/user/{name}.S")])
+                .args(["--64", "-o", &obj, &format!("src/user/{source}.S")])
                 .status()
                 .unwrap()
                 .success()

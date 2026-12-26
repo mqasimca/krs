@@ -25,6 +25,10 @@ mod resources;
 #[path = "users/time.rs"]
 mod time;
 
+#[cfg(feature = "i1-echo")]
+#[path = "users/ipc.rs"]
+mod ipc;
+const FRAMES: usize = if cfg!(feature = "i1-echo") { 96 } else { 64 };
 const HPET: u64 = KERNEL + 509 * PAGE;
 const PAGE: u64 = 4096;
 const EDIT: u64 = KERNEL + 510 * PAGE;
@@ -38,7 +42,7 @@ static mut TABLES: Tables = Tables([[0; 512]; 3]);
 // Each stack starts with a non-present page in both final address spaces.
 #[repr(C, align(4096))]
 struct Stack([u8; 5 * 4096]);
-static mut STACKS: [Stack; 5] = [const { Stack([0; 5 * 4096]) }; 5];
+static mut STACKS: [Stack; 6] = [const { Stack([0; 5 * 4096]) }; 6];
 
 fn top(index: usize) -> u64 {
     (&raw const STACKS) as u64 + ((index + 1) * size_of::<Stack>()) as u64
@@ -75,7 +79,7 @@ unsafe fn kernel_tables(physical: u64, entries: &[Entry]) -> Option<u64> {
     l3[510] = (pdpt + PAGE) | 3;
     l2[0] = (pdpt + 2 * PAGE) | 3;
     for va in (KERNEL..end).step_by(PAGE as usize) {
-        if (0..5).any(|i| va == top(i) - size_of::<Stack>() as u64) {
+        if (0..6).any(|i| va == top(i) - size_of::<Stack>() as u64) {
             continue;
         }
         let flags = if va < ro {
@@ -88,7 +92,7 @@ unsafe fn kernel_tables(physical: u64, entries: &[Entry]) -> Option<u64> {
         l1[((va - KERNEL) / PAGE) as usize] = (physical + (va - KERNEL)) | flags;
     }
     l1[509] = 0xfed00000 | NX | 0x1b;
-    if cfg!(feature = "u1-spin") {
+    if cfg!(any(feature = "u1-spin", feature = "u1-stacks")) {
         l1[511] = 0xfee00000 | NX | 0x1b;
     }
     Some(pdpt)
@@ -112,18 +116,21 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
         || cr0 & (1 << 16) == 0
         || cr4 & ((1 << 7) | (1 << 12) | (1 << 17)) != 0
         || efer & ((1 << 11) | 1) != 1 << 11
+        || (cfg!(feature = "i1-echo") && cr4 & (1 << 21) != 0)
         || high != 0
         || apic & !0x3ff != 0xfee00800
     {
         return None;
     }
+    #[cfg(feature = "i1-echo")]
+    let echo = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/echo.elf"))).ok()?;
     let probe = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/probe.elf"))).ok()?;
     let heartbeat = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/heartbeat.elf"))).ok()?;
     // SAFETY: Before any switch, on the only CPU under the loader contract.
     let pdpt = unsafe { kernel_tables(physical, entries)? };
-    let region = Region::<64>::select(entries, &[]).ok()?;
-    let ptr = offset.checked_add(region.base())? as *mut [Page; 64];
-    // SAFETY: The selected 64 aligned usable frames are unaliased,
+    let region = Region::<FRAMES>::select(entries, &[]).ok()?;
+    let ptr = offset.checked_add(region.base())? as *mut [Page; FRAMES];
+    // SAFETY: The selected aligned usable frames are unaliased,
     // covered by the validated HHDM and initialized before borrowing.
     let pages = unsafe {
         ptr.write_bytes(0, 1);
@@ -151,7 +158,12 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
         crate::serial::emit(b"KRS_STAGE_ROLLBACK\n");
     }
     vm.stage_users(|vm| {
-        for (owner, (entry, bytes)) in [(Probe, probe), (Heartbeat, heartbeat)] {
+        for (owner, (entry, bytes)) in [
+            (Probe, probe),
+            (Heartbeat, heartbeat),
+            #[cfg(feature = "i1-echo")]
+            (krs_kernel::memory::frames::Space::Echo, echo),
+        ] {
             vm.map_zeroed(owner, TEXT, ReadWrite)?;
             bytes.copy_into(vm.page_mut(owner, TEXT)?);
             let trap = Trap::initial(entry);
@@ -164,6 +176,8 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
             }
         }
         vm.map_zeroed(Heartbeat, FOREIGN, ReadWrite)?;
+        #[cfg(feature = "i1-echo")]
+        vm.map_zeroed(Probe, TEXT - PAGE, ReadWrite)?;
         if cfg!(feature = "u1-downgrade") {
             vm.map_zeroed(Probe, SCRATCH, ReadWrite)?;
             let table = vm.probe_table()?;
@@ -182,7 +196,7 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
     unsafe {
         resources::LIVE = Some(live);
     }
-    // SAFETY: Both roots now map all kernel code, descriptors and stacks
+    // SAFETY: All roots now map all kernel code, descriptors and stacks
     // identically. No loader memory or HHDM pointer survives the switch.
     unsafe { traps::enter(roots, cr0) }
 }
