@@ -24,4 +24,5 @@ pub mod process {
     pub mod image;
 }
 
+pub mod progress;
 pub mod restart;

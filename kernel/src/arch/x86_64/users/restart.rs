@@ -1,10 +1,13 @@
 //! R1-REUSE. Four private, prevalidated templates. Only the supervisor
 //! is initially runnable. Its fourth slot replaces I1's second client.
+#[cfg(feature = "r1-progress")]
+use super::progress::trace as serial;
 use super::{
     dispatch::{self, Frame, frame},
     ipc::{self, now, result},
     top,
 };
+#[cfg(not(feature = "r1-progress"))]
 use crate::serial;
 use krs_kernel::{
     ipc::{
@@ -19,6 +22,8 @@ use krs_kernel::{
 pub(super) const SUPERVISOR: Space = Space::Probe2;
 
 struct Trial {
+    #[cfg(feature = "r1-progress")]
+    timers: super::progress::Timers,
     control: Control,
     ticks: u64,
     grant: u64,
@@ -27,6 +32,8 @@ struct Trial {
 }
 
 static mut TRIAL: Trial = Trial {
+    #[cfg(feature = "r1-progress")]
+    timers: super::progress::Timers::new(),
     control: Control::new(),
     ticks: 0,
     grant: 1,
@@ -72,6 +79,10 @@ pub(super) unsafe fn handle(
         SUPERVISOR => Role::Supervisor,
     };
     if echo_fault(role, saved.trap) {
+        #[cfg(feature = "r1-progress")]
+        {
+            trial.timers.fault = now();
+        }
         let generation = trial.control.death().unwrap_or_else(|_| fail());
         let ep = &raw mut ipc::ENDPOINT;
         // SAFETY: Echo stopped on its stack. Only Probe can have a
@@ -84,11 +95,31 @@ pub(super) unsafe fn handle(
             result(&mut *frame(Probe), PeerDied as u64, 0, 0);
             result(&mut *frame(SUPERVISOR), 0, generation, 0);
         }
+        #[cfg(feature = "r1-progress")]
+        {
+            // SAFETY: Supervisor blocked in bind. Its second result is the
+            // fault timestamp used to set an absolute restart deadline.
+            unsafe {
+                (*frame(SUPERVISOR)).regs[10] = trial.timers.fault;
+            }
+            serial::record(b"KRS_ECHO_UD\n", generation, trial.timers.fault);
+        }
+        #[cfg(not(feature = "r1-progress"))]
         serial::emit(b"KRS_ECHO_UD\n");
         return Probe;
     }
     let op = saved.regs[0];
-    match event(owner, saved.trap, address, op) {
+    let observed = event(owner, saved.trap, address, op);
+    #[cfg(feature = "r1-progress")]
+    // SAFETY: The authenticated frame is the only current task on this CPU.
+    if let Some(next) = unsafe {
+        trial
+            .timers
+            .handle(&mut trial.control, owner, saved, observed, &mut trial.ticks)
+    } {
+        return next;
+    }
+    match observed {
         Event::Tick => {
             trial.ticks += 1;
             if trial.ticks != saved.regs[11] {
@@ -129,7 +160,9 @@ pub(super) unsafe fn handle(
             unsafe {
                 ipc::audit();
             }
-            if owner == Probe && saved.regs[0] == StaleHandle as u64 {
+            #[cfg(feature = "r1-progress")]
+            super::progress::completion(owner, op, saved, trial.control.generation());
+            if owner == Probe && op == 16 && saved.regs[0] == StaleHandle as u64 {
                 serial::emit(b"KRS_STALE_REUSED\n")
             }
             target
@@ -165,17 +198,30 @@ impl Trial {
         match (op, arg) {
             (32, 1) if self.ticks == 0 => Ok((Heartbeat, 0)),
             (32, 2) if self.ticks > 0 => {
-                let generation = self.control.launch(now())?;
+                let launched = now();
+                let generation = self.control.launch(launched)?;
+                #[cfg(feature = "r1-progress")]
+                serial::record(
+                    if generation == 1 {
+                        b"KRS_LAUNCH_1\n"
+                    } else {
+                        b"KRS_LAUNCH_2\n"
+                    },
+                    0,
+                    launched,
+                );
                 // SAFETY: Echo has never run or was reaped, and the caller
                 // is on the separate supervisor stack. Rebuild all registers.
                 unsafe {
                     if generation == 1 {
                         self.entry = (*frame(Echo)).trap.rip;
+                        #[cfg(not(feature = "r1-progress"))]
                         serial::emit(b"KRS_LAUNCH_1\n");
                     } else {
                         let ep = &raw mut ipc::ENDPOINT;
                         self.grant = (*ep).relaunch()?;
                         dispatch::prepare(Echo, Trap::initial(self.entry));
+                        #[cfg(not(feature = "r1-progress"))]
                         serial::emit(b"KRS_LAUNCH_2\n");
                     }
                     (*frame(Echo)).regs[5] = self.grant;
@@ -185,10 +231,16 @@ impl Trial {
             }
             (32, 3) if !self.probe_started && self.control.published() => {
                 self.probe_started = true;
+                #[cfg(feature = "r1-progress")]
+                serial::emit(b"KRS_PROBE_START\n");
                 Ok((Probe, 0))
             }
             (33, id) => {
-                self.control.ready(id, now())?;
+                let signalled = now();
+                self.control.ready(id, signalled)?;
+                #[cfg(feature = "r1-progress")]
+                serial::record(b"KRS_READY\n", 0, signalled);
+                #[cfg(not(feature = "r1-progress"))]
                 serial::emit(b"KRS_READY\n");
                 Ok((SUPERVISOR, 0))
             }
@@ -208,7 +260,14 @@ impl Trial {
                     scrub(root);
                 }
                 serial::emit(b"KRS_ECHO_REAPED\n");
-                Ok((Heartbeat, 0))
+                Ok((
+                    if cfg!(feature = "r1-progress") {
+                        SUPERVISOR
+                    } else {
+                        Heartbeat
+                    },
+                    0,
+                ))
             }
             (36, _) => {
                 self.control.lookup()?;

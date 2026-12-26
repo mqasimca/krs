@@ -12,6 +12,14 @@ again:
     inc r12
     mov eax,3
     int 0x80
+.ifdef PROGRESS
+    // APIC expiry sets r15. Only a new userspace syscall counts as a tick.
+idle:
+    pause
+    test r15,r15
+    je idle
+    jmp again
+.endif
     or rax,rcx
     or rax,r11
     je again

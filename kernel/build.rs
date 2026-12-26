@@ -50,7 +50,10 @@ fn build_users() {
         if name == "echo" && !ipc {
             continue;
         }
-        let source = if restart {
+        let progress = env::var_os("CARGO_FEATURE_R1_PROGRESS").is_some();
+        let source = if progress && name == "probe" {
+            "progress_probe"
+        } else if restart {
             match name {
                 "heartbeat" => "restart_heartbeat",
                 "probe" => "restart_probe",
@@ -70,6 +73,9 @@ fn build_users() {
         };
         let obj = format!("{out}/{name}.o");
         let mut assembler = Command::new("as");
+        if progress {
+            assembler.args(["--defsym", "PROGRESS=1"]);
+        }
         if let Some(schedule) = schedules.first()
             && name != "heartbeat"
         {

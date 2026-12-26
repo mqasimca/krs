@@ -99,7 +99,7 @@ impl Endpoint {
         now: u64,
     ) -> Result<(), Error> {
         self.expire(now);
-        if !self.alive || handle != self.launch || !self.grants[caller as usize] {
+        if !self.granted(caller, handle) {
             return Err(StaleHandle);
         }
         if deadline == u64::MAX {

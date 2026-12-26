@@ -1,6 +1,7 @@
 """Pure B1-BOOT observations and independent scenario expectations."""
 
 from dataclasses import dataclass, field
+from progress import analyze
 
 
 @dataclass
@@ -19,6 +20,7 @@ RESET = b"KRS_INJECT_RESET\n"
 PANIC = b"KRS_PANIC\n"
 HANG = b"KRS_INJECT_HANG\n"
 EXPECTED = {
+    "r1-progress": ("guest-shutdown", None, 33),
     "r1-restart": ("guest-shutdown",
         b"KRS_HEARTBEAT_1\nKRS_LAUNCH_1\nKRS_READY\nKRS_PUBLISHED\nKRS_LOOKUP\nKRS_BOUND\n"
         b"KRS_ECHO_UD\nKRS_STALE_DEAD\nKRS_LOOKUP\nKRS_ECHO_REAPED\nKRS_HEARTBEAT_2\n"
@@ -66,7 +68,7 @@ EXPECTED = {
 }
 
 
-def classify(variant, data, serial):
+def classify(variant, data, serial, summary=None):
     """Return observation, verdict and reason. Cleanup exits never enter data."""
     lines = serial.splitlines(keepends=True)
     reset = data.armed and (data.reset or "guest-reset" in data.shutdown)
@@ -97,7 +99,17 @@ def classify(variant, data, serial):
         observation = "guest-shutdown"
 
     reason = {"guest-reset": ["guest-reset"], "timeout": []}.get(observation, ["guest-shutdown"])
+    expected, transcript, code = EXPECTED[variant]
+    serial_ok = serial == transcript
+    if variant == "r1-progress" and observation == "guest-shutdown":
+        try:
+            metrics = analyze(serial)
+        except ValueError as error:
+            return str(error), "failed", None
+        if summary is not None:
+            summary["progress"] = metrics
+        serial_ok = True
     matches = (data.running and not data.gap and data.shutdown == reason
                and data.deadline == (observation == "timeout")
-               and (observation, serial, data.exit) == EXPECTED[variant])
+               and serial_ok and observation == expected and data.exit == code)
     return observation, "passed" if matches else "failed", None

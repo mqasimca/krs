@@ -152,8 +152,15 @@ To exercise [R1-REUSE](docs/recovery.md#restart-fixture), run
 The runner requires the same Heartbeat task to tick before, during and
 after a supervisor-managed Echo restart. This check uses a fixed schedule.
 
+For [R1-PROGRESS](docs/recovery.md#progress-during-replacement), run
+`cargo test --locked --test progress` and
+`python3 -B tools/b1/run.py r1-progress --verify tools/b1/reviewed.json`.
+The supervisor delays replacement by at least 50 guest ms. The runner
+checks timed Heartbeat calls and reports the largest gap, tick counts
+and recovery interval in the `progress` field of `summary.json`.
+
 ```sh
-for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade u1-clock u1-return u1-rollback u1-guard u1-kguard u1-ist u1-stacks i1-echo i1-queue i1-wait i1-rxtime i1-timeout i1-death r1-restart; do
+for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade u1-clock u1-return u1-rollback u1-guard u1-kguard u1-ist u1-stacks i1-echo i1-queue i1-wait i1-rxtime i1-timeout i1-death r1-restart r1-progress; do
     python3 -B tools/b1/run.py "$variant" --verify tools/b1/reviewed.json || exit $?
 done
 ```

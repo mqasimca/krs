@@ -113,7 +113,8 @@ cannot affect a call or grant. Omit both reporting operations outside tests.
 
 ## Restart fixture operations
 
-These assignments apply only to [R1-REUSE](recovery.md#restart-fixture).
+These assignments apply to [R1-REUSE](recovery.md#restart-fixture) and
+[R1-PROGRESS](recovery.md#progress-during-replacement).
 The argument is in `rdi`, the status in `rax` and the first result in
 `rcx`. The kernel checks the calling role independently of argument values.
 The fixed lookup has one caller and one target. There is no name parser.
@@ -123,9 +124,19 @@ The fixed lookup has one caller and one target. There is no name parser.
 | 32 | Supervisor | Launch template 1 Heartbeat, 2 Echo or 3 Probe | Run the staged child. Echo launch returns its generation after readiness |
 | 33 | Echo | Signal the launch generation | Resume the supervisor. Reject a duplicate or stale signal |
 | 34 | Supervisor | Publish a ready generation | Enable the private binding route |
-| 35 | Supervisor | Reap the reported dead generation | Clear inactive stacks and dispatch Heartbeat |
-| 36 | Probe | Request a binding | Block until the supervisor supplies a fresh local call handle |
+| 35 | Supervisor | Reap the reported dead generation | Clear inactive stacks. R1-REUSE then dispatches Heartbeat |
+| 36 | Probe | Request a binding | Block for a fresh local call handle or zero for unavailable in R1-PROGRESS |
 | 37 | Supervisor | Bind a pending lookup to a published generation | Run Probe and return the dead generation to the supervisor on fault |
+| 38 | Supervisor | Wait until the absolute restart deadline | In R1-PROGRESS, refuse a pending lookup and return 1 on retry or 0 at expiry |
+| 39 | Supervisor | Wait for lookup after publication | In R1-PROGRESS, resume immediately if pending or after Probe’s retry |
+
+R1-PROGRESS returns the fault time in `r11` on operation 37. It adds
+Probe clock, absolute sleep, successful exit and workload reports on
+operations 0, 1, 2 and 4. The adapter checks the expected status and
+validation tuple for each request tag in `r9`. The host verifies report
+order against deliveries and completions. General report binding and
+lookup reports remain part of the draft. Heartbeat reserves `r15` for
+the timer release flag in this fixture.
 
 Echo starts with its receive handle in `rdi` and generation in `rsi`.
 The other roles start with zero argument registers. Launch authority is

@@ -29,6 +29,7 @@ krs/
 │   ├── tests/support/ipc.rs      I1  discontiguous physical page fixtures
 │   ├── tests/waiters.rs          I1  delivery and deadline boundaries
 │   ├── tests/wait_model.rs       I1  bounded race schedules
+│   ├── tests/progress.rs         R1  deadline ordering and skipped ticks
 │   ├── tests/restart.rs          R1  generation and authority checks
 │   ├── tests/lifecycle.rs        U1  clock, staging and cleanup
 │   ├── tests/user_entry.rs       U1  return and fault attribution
@@ -53,6 +54,8 @@ krs/
 │       │   ├── users/time.rs     U1  HPET access
 │       │   ├── users/resources.rs U1 inactive frame cleanup
 │       │   ├── users/dispatch.rs U1  select the next kernel stack
+│       │   ├── users/progress.rs R1  timed task handoffs
+│       │   ├── users/progress/trace.rs R1 bounded event capture
 │       │   ├── users/restart.rs  R1  fault dispatch and stack clearing
 │       │   ├── users/ipc.rs      I1  syscall and interrupt adapter
 │       │   └── users/ipc/copy.rs I1  bounded user copies
@@ -70,6 +73,7 @@ krs/
 │       ├── ipc/buffers.rs        I1  private ranges and snapshots
 │       ├── ipc/resources.rs      I1  destination pins, counts and relaunch
 │       ├── ipc/waiter.rs         I1  receive registration and wakeup
+│       ├── progress.rs           R1  absolute release deadlines
 │       ├── restart.rs            R1  publication and restart limits
 │       └── fault.rs              R1  child termination and notification
 ├── crates/
@@ -87,6 +91,7 @@ krs/
 │   ├── fixtures/                 B1  reviewed expectations and synthetic logs
 │   └── scenarios/                B1  scenario IDs, variants and stimuli
 ├── tools/b1/                     B1  local Python image builder, runner and tests
+│   └── progress.py               R1  trace replay and timing checks
 └── tools/xtask/src/              planned Rust host tooling
     ├── main.rs                   B1  host command dispatch
     ├── scenario.rs               B1  discover cases and select test layer

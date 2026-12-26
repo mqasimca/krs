@@ -2,7 +2,7 @@
 
 [Architecture](architecture.md) · [R1 and E1](roadmap.md)
 
-**Protocol draft. No measurements yet.** The experiment asks whether a fresh
+**Protocol draft. No paired measurements yet.** The experiment asks whether a fresh
 Echo instance can answer a new request after a crash while Heartbeat continues
 to make progress. It cannot establish recovery of persistent state.
 
@@ -95,6 +95,41 @@ End this VM explicitly. This validates deadline enforcement. A service can
 still be unavailable, so exclude this case from recovery statistics.
 
 ## Progress during replacement
+
+Run `python3 -B tools/b1/run.py r1-progress --verify tools/b1/reviewed.json`.
+The test uses the same four templates as R1-REUSE with a
+[workload Probe](../kernel/src/user/progress_probe.S). It checks requests
+1–10, the request-11 crash, one replacement, reply 12, diagnostic 90,
+the rejected close and both 330 ms observation windows. The supervisor
+adds 50 ms to the kernel fault timestamp. It answers pending lookups as
+unavailable while waiting. Probe sleeps for at least 1 ms before retrying.
+A lookup arriving as the deadline expires can remain pending for publication.
+
+The [scheduler](../kernel/src/progress.rs) advances Heartbeat deadlines
+from the first tick and skips missed releases. While Probe sleeps, the
+[adapter](../kernel/src/arch/x86_64/users/progress.rs) arms local APIC
+one-shots in the Heartbeat task’s Ring 3 pause loop. Each interrupt
+compares HPET time to the three absolute deadlines. It can release a tick,
+wake Probe or resume the supervisor independently of how many ticks were
+observed. Only Heartbeat’s authenticated syscall records a tick. Its
+counter, private memory and stack survive both launches. Other tasks run
+to the next handoff. This test does not establish general preemption.
+
+The [recorder](../kernel/src/arch/x86_64/users/progress/trace.rs) holds
+128 ticks and 256 lifecycle records separately until normal Probe exit.
+Overflow fails the guest. Each serial row has four hex digits of sequence,
+16 of HPET nanoseconds, 16 of event value and a kernel-selected label.
+The [host validator](../tools/b1/progress.py) merges by sequence, verifies
+the order, generations and timing, and checks both edges of the continuity
+interval. The runner allows 24 KiB of serial data for this variant and
+4 KiB for the others. Inspect `progress` in the run’s `summary.json` for
+tick counts, unavailable responses and nanosecond intervals.
+
+This is a separate fault-only image. The two resource checks require
+an active binding, no pending lookup, empty IPC state and 16 free frames
+in the fixed arena. Per-owner resource traces, kernel-assigned call IDs,
+the guest run-ID handoff and randomized control pairs remain planned.
+The following criteria also apply to the eventual paired-image version.
 
 A fast restart can fit between two scheduled ticks. Run `R1-PROGRESS`
 separately to make the question observable. In the supervisor, delay

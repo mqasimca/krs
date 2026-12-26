@@ -38,7 +38,7 @@ def main(variant, review=None):
     directory = Path.home() / ".local/state/krs/runs" / run_id
     directory.mkdir(parents=True)
     print(directory, file=sys.stderr)
-    scenario = {"r1-restart": "R1-REUSE", "i1-queue": "I1-QUEUE", "i1-wait": "I1-RACE", "i1-rxtime": "I1-RACE",
+    scenario = {"r1-progress": "R1-PROGRESS", "r1-restart": "R1-REUSE", "i1-queue": "I1-QUEUE", "i1-wait": "I1-RACE", "i1-rxtime": "I1-RACE",
                 "i1-timeout": "I1-REPLY", "i1-death": "I1-RACE", "i1-echo": "I1-COPY", **dict.fromkeys(("u1-guard", "u1-kguard", "u1-ist", "u1-stacks"), "U1-ABI"),
                 "u1-rollback": "U1-LOAD", "u1-return": "U1-ABI", "u1-clock": "U1-ABI",
                 "u1-vector": "U1-STATE", "u1-port": "U1-STATE",
@@ -82,14 +82,15 @@ def main(variant, review=None):
         serial = directory / "serial.log"
         if not serial.exists():
             data.gap = data.gap or "serial-missing"
-        if serial.exists() and serial.stat().st_size > 4096:
+        limit = 24576 if variant == "r1-progress" else 4096
+        if serial.exists() and serial.stat().st_size > limit:
             data.gap = "serial-limit"
         save(directory / "capture.json", asdict(data))
         content = b""
         if serial.exists():
             with serial.open("rb") as stream:
-                content = stream.read(4096)
-        observation, verdict, reason = classify(variant, data, content)
+                content = stream.read(limit)
+        observation, verdict, reason = classify(variant, data, content, summary)
     except VerificationError as error:
         print(error, file=sys.stderr)
         observation, verdict, reason = "image-mismatch", "failed", None

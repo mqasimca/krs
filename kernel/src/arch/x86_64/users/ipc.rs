@@ -1,9 +1,12 @@
 //! Single-CPU Echo adapter. IPC only runs with IF clear and stable private
 //! text, scratch and stack mappings. No user reference crosses a switch.
+#[cfg(feature = "r1-progress")]
+use super::progress::trace as serial;
 use super::{
     dispatch::{Frame, frame},
     time,
 };
+#[cfg(not(feature = "r1-progress"))]
 use crate::serial;
 #[path = "ipc/copy.rs"]
 mod copy;

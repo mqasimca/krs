@@ -90,6 +90,11 @@ impl Usage {
 }
 
 impl Endpoint {
+    /// A live grant must match the current local endpoint identity.
+    pub fn granted(&self, client: super::Client, handle: u64) -> bool {
+        self.alive && self.grants[client as usize] && self.launch == handle
+    }
+
     /// Snapshot at a transaction boundary. None indicates a missing client
     /// mapping and must prevent return to userspace.
     pub fn usage(&self, map: &FrameMap) -> Option<Usage> {

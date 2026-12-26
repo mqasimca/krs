@@ -28,6 +28,9 @@ mod time;
 #[cfg(feature = "i1-echo")]
 #[path = "users/ipc.rs"]
 mod ipc;
+#[cfg(feature = "r1-progress")]
+#[path = "users/progress.rs"]
+mod progress;
 #[cfg(feature = "r1-restart")]
 #[path = "users/restart.rs"]
 mod restart;
@@ -103,7 +106,10 @@ unsafe fn kernel_tables(physical: u64, entries: &[Entry]) -> Option<u64> {
         l1[((va - KERNEL) / PAGE) as usize] = (physical + (va - KERNEL)) | flags;
     }
     l1[509] = 0xfed00000 | NX | 0x1b;
-    if TIMED || cfg!(any(feature = "u1-spin", feature = "u1-stacks")) {
+    if cfg!(feature = "r1-progress")
+        || TIMED
+        || cfg!(any(feature = "u1-spin", feature = "u1-stacks"))
+    {
         l1[511] = 0xfee00000 | NX | 0x1b;
     }
     Some(pdpt)

@@ -4,7 +4,8 @@
 
 The [local runner](boot.md#local-boot-checks) supports B1 boots, U1
 isolation tests, [I1 Echo guests](architecture.md#echo-fixture) and
-the [R1 restart fixture](recovery.md#restart-fixture).
+the [R1 restart](recovery.md#restart-fixture) and
+[progress](recovery.md#progress-during-replacement) fixtures.
 The broader host tooling below is proposed. An agent should be able
 to answer three questions from one small result. Which rule broke? Where
 is the first evidence? What is the smallest test that could disprove my
@@ -76,7 +77,7 @@ assertions. Always check the recorded event before assigning blame.
 | R1-STRESS | Queue depth, fault notification and longest gap | `fault.rs` and `scheduler.rs` |
 | R1-READY | Accepted readiness time, launch identity and publication | `restart.rs` and `kernel/tests/restart.rs` |
 | R1-LOOP | Death record and remaining restart budget | `restart.rs` and `user/supervisor.S` |
-| R1-PROGRESS | Ticks between the fault and a delayed launch | `trace.rs` and `services/supervisor/src/policy.rs` |
+| R1-PROGRESS | Ticks between the fault and a delayed launch | `progress.rs`, `arch/x86_64/users/progress.rs`, `user/supervisor.S` and `tools/b1/progress.py` |
 | R1-PAIR | Grant commit, client reports, tick windows and pre-exit snapshot | `trace.rs`, `tools/xtask/src/events.rs` and `services/supervisor/src/policy.rs` |
 | E1-REPORT | Captured events versus computed verdict | `tools/xtask/src/report.rs` |
 

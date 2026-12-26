@@ -105,6 +105,10 @@ impl Control {
         Ok(())
     }
 
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
     pub fn published(&self) -> bool {
         self.state == State::Published
     }
@@ -114,6 +118,18 @@ impl Control {
             return Err(Busy);
         }
         self.pending = true;
+        Ok(())
+    }
+
+    pub fn pending(&self) -> bool {
+        self.pending
+    }
+
+    pub fn unavailable(&mut self) -> Result<(), Error> {
+        if !self.pending || self.published() {
+            return Err(Denied);
+        }
+        self.pending = false;
         Ok(())
     }
 

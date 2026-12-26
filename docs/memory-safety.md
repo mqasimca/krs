@@ -96,7 +96,7 @@ user transition is permitted here. Repeat the disassembly review with
 
 The [reviewed images](../tools/b1/reviewed.json) use a **4,608-byte**
 bootstrap bound for the fifteen U1 Ring 3 guests and **5,632 bytes**
-for the six I1 guests and `r1-restart`. Including the entry word, reserve 3,712 bytes
+for the six I1 guests and both R1 guests. Including the entry word, reserve 3,712 bytes
 for U1 entry, 4,496 for I1 and 4,480 for R1. Add up to 448 for staging and 144 for a
 table operation, or 624 for the separate frame map capture. Allow another
 128 for nested leaf and panic paths, including return addresses. ELF
@@ -117,12 +117,15 @@ are relative to the kernel base.
 | `i1-rxtime`, `i1-timeout` | `0x9338` | `0x9340` | `0x9348` |
 | `i1-queue`, `i1-death` | `0x9348` | `0x9350` | `0x9358` |
 | `r1-restart` | `0x9358` | `0x9360` | `0x9368` |
+| `r1-progress` | `0xdfe0` | `0xdfe8` | `0xdff0` |
 
 Each task has a 16 KiB kernel stack with a 4 KiB guard. From aligned
 RSP0 the hardware frame, normalized error and vector and 15 saved
 registers occupy 176 bytes. Add the dispatch return address, up to
-104 bytes for U1 dispatch, 808 for I1 or 680 for R1 and 384 for callees including
-the panic chain. The I1 call path uses 120 bytes and a 144-byte closure
+104 bytes for U1 dispatch, 808 for I1 or 680 for R1-REUSE and 384 for
+callees including the panic chain. R1-PROGRESS uses 216 bytes for
+dispatch, up to 424 plus a return word for the IPC adapter and another
+384 for nested calls. Its trace arrays live in static storage. The I1 call path uses 120 bytes and a 144-byte closure
 plus two return addresses. Reserve another 128 bytes for alignment and a terminal
 kernel fault. The I1 copy temporarily selects a validated root with
 interrupts masked. The stack stays mapped and the instruction block

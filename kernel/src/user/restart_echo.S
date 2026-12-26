@@ -15,6 +15,7 @@ _start:
     int 0x80
     cmp eax,5
     jne bad
+receive:
     mov rdi,r15
     mov esi,0x7fff1000
     mov edx,2000000000
@@ -29,12 +30,21 @@ _start:
     mov qword ptr [rsp-8],11
     jmp crash
 check_second:
+.ifdef PROGRESS
+    cmp qword ptr [rsi],10
+    jbe reply
+.endif
     cmp qword ptr [rsi],12
     jne bad
+reply:
     mov rdi,r11
     mov rdx,rcx
     mov eax,18
     int 0x80
+.ifdef PROGRESS
+    test rax,rax
+    je receive
+.endif
 bad:
     ud2
 // ELF header and one program header occupy 0x78 bytes.

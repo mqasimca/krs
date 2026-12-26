@@ -126,8 +126,10 @@ broken model.
 exercises R1-REUSE with a Ring 3 supervisor and three fixed templates.
 The [host tests](../kernel/tests/restart.rs) cover generation checks,
 readiness boundaries, publication, authority and the restart ceiling.
-The paired workload, timed progress test, manifest loader, general event
-wait and live timeout test remain open.
+The [timed progress fixture](recovery.md#progress-during-replacement)
+adds absolute deadlines, unavailable lookup replies and host verification
+of tick windows. Paired trials, the manifest loader, a general event wait,
+full trace attribution and the live timeout test remain open.
 
 **R1-PAIR** covers matched control and fault runs. Retain separate attempt
 IDs and one pair ID. Test the agent workflow by locating a bad generation
