@@ -57,7 +57,7 @@ pub(super) unsafe fn select(stack: u64) {
 
 /// # Safety
 /// All roots and initial frames are complete. Enter once on the BSP.
-pub(super) unsafe fn enter(roots: [u64; 3], cr0: u64) -> ! {
+pub(super) unsafe fn enter(roots: [u64; 4], cr0: u64) -> ! {
     let tss = (&raw mut TSS).cast::<u8>();
     let base = tss as u64;
     let gdt = Pointer {
@@ -75,7 +75,7 @@ pub(super) unsafe fn enter(roots: [u64; 3], cr0: u64) -> ! {
         for i in 0..3 {
             tss.add(36 + i * 8)
                 .cast::<u64>()
-                .write_unaligned(top(i + 3));
+                .write_unaligned(top(i + 4));
         }
         tss.add(102).cast::<u16>().write_unaligned(104);
         GDT[5] = 103 | ((base & 0xffffff) << 16) | (0x89 << 40) | ((base & 0xff000000) << 32);
@@ -122,15 +122,15 @@ pub(super) unsafe fn enter(roots: [u64; 3], cr0: u64) -> ! {
 unsafe extern "C" fn terminal(frame: *const krs_kernel::process::entry::Trap, address: u64) -> ! {
     use crate::serial;
     let location = frame as u64 + 56;
-    if location == top(5) || location == top(3) {
+    if location == top(6) || location == top(4) {
         // SAFETY: Both fixed ISTs have a complete seven-word frame at
         // this aligned position. The call stack is below it.
         let t = unsafe { frame.read() };
         match (t.cs, t.vector, t.error) {
-            (8, 14, 0) if location == top(5) && address == top(0) - 20480 => {
+            (8, 14, 0) if location == top(6) && address == top(0) - 20480 => {
                 serial::emit(b"KRS_KERNEL_GUARD_IST3\n")
             }
-            (8, 129, 0) if location == top(3) => serial::emit(b"KRS_EMERGENCY_IST1\n"),
+            (8, 129, 0) if location == top(4) => serial::emit(b"KRS_EMERGENCY_IST1\n"),
             _ => {}
         }
     }

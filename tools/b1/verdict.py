@@ -19,6 +19,18 @@ RESET = b"KRS_INJECT_RESET\n"
 PANIC = b"KRS_PANIC\n"
 HANG = b"KRS_INJECT_HANG\n"
 EXPECTED = {
+    **{name: ("guest-shutdown", b"KRS_HEARTBEAT_1\n" + middle +
+              b"KRS_PROBE_GUARD_PF\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\n" + OK, 33)
+       for name, middle in {
+           "i1-queue": (b"KRS_FIRST_QUEUED\nKRS_SECOND_BUSY\nKRS_REPLY_FIRST\nKRS_IPC_CLOSED\n"
+                        b"KRS_SECOND_QUEUED\nKRS_REPLY_SECOND\nKRS_IPC_CLOSED\n"),
+           "i1-wait": b"KRS_RX_BLOCKED\nKRS_RX_WOKEN\nKRS_REPLY_FIRST\nKRS_IPC_CLOSED\n",
+           "i1-rxtime": (b"KRS_RX_BLOCKED\nKRS_RX_TIMER\nKRS_RX_BLOCKED\n"
+                         b"KRS_RX_WOKEN\nKRS_REPLY_FIRST\nKRS_IPC_CLOSED\n"),
+           "i1-timeout": b"KRS_PROBE_CLOCK\nKRS_CALL_TIMER\nKRS_IPC_STALE\nKRS_REPLY_FIRST\nKRS_IPC_CLOSED\n",
+           "i1-death": (b"KRS_FIRST_DELIVERED\nKRS_SECOND_QUEUED\nKRS_ECHO_GUARD\n"
+                        b"KRS_SECOND_PEER_DIED\nKRS_FIRST_PEER_DIED\n"),
+       }.items()},
     "i1-echo": ("guest-shutdown", b"KRS_HEARTBEAT_1\nKRS_PROBE_CLOCK\nKRS_IPC_EMPTY\nKRS_IPC_STALE\nKRS_IPC_64\n"
                 b"KRS_IPC_CLOSED\nKRS_PROBE_GUARD_PF\nKRS_PROBE_RECLAIMED\nKRS_HEARTBEAT_2\n" + OK, 33),
     "u1-kguard": ("kernel-fault", b"KRS_HEARTBEAT_1\nKRS_KERNEL_GUARD_IST3\n", 37),

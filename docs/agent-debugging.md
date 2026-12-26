@@ -3,7 +3,7 @@
 [Agent instructions](../AGENTS.md) · [Milestones](roadmap.md) · [Planned paths](layout.md)
 
 The [local runner](boot.md#local-boot-checks) supports B1 boots, U1
-isolation tests and the [I1 Echo guest](architecture.md#echo-fixture).
+isolation tests and the [I1 Echo guests](architecture.md#echo-fixture).
 The broader host tooling below is proposed. An agent should be able
 to answer three questions from one small result. Which rule broke? Where
 is the first evidence? What is the smallest test that could disprove my
@@ -65,8 +65,8 @@ assertions. Always check the recorded event before assigning blame.
 | U1-STATE, U1-ABI | Entry registers, stack owner, saved privilege, trap, return state and clock samples | `arch/x86_64/users/traps.rs`, `arch/x86_64/users/entry.S`, `process/entry.rs`, `process/clock.rs` and `arch/x86_64/users/time.rs` |
 | U1-CPU, U1-TRACE | Wakeup versus authenticated tick | `arch/x86_64/users/dispatch.rs` and `process/entry.rs` |
 | I1-COPY | First rejected page and whether any bytes changed | `ipc/buffers.rs`, `arch/x86_64/users/ipc.rs` and `user/client.S` |
-| I1-QUEUE, I1-REPLY | Queue depth, deadline, call identity and terminal transition | `ipc.rs` and `kernel/tests/ipc.rs` |
-| I1-RACE, I1-SLOTS | Waiter registration, call and queue ownership, pin and slot counts | `ipc.rs` and `kernel/tests/ipc.rs` |
+| I1-QUEUE, I1-REPLY | Queue depth, deadline, call identity and terminal transition | `ipc.rs`, `user/race_client.S` and `user/race_echo.S` |
+| I1-RACE, I1-SLOTS | Waiter registration, call and queue ownership, pin and slot counts | `ipc/waiter.rs`, `arch/x86_64/users/ipc.rs`, `kernel/tests/wait_model.rs` and `kernel/tests/ipc.rs` |
 | R1-GRANT, R1-CEILING | Requested rights versus installed grant | `handles.rs` and `services/supervisor/src/main.rs` |
 | R1-IMAGE | Validation stage and rejected field | `tools/xtask/src/manifest.rs` then `process.rs` |
 | R1-REUSE | Endpoint invalidation before slot reuse | `fault.rs` and `handles.rs` |

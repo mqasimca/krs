@@ -6,6 +6,11 @@ publish = false
 
 [features]
 guest = []
+i1-queue = ["i1-echo"]
+i1-wait = ["i1-echo"]
+i1-rxtime = ["i1-echo"]
+i1-timeout = ["i1-echo"]
+i1-death = ["i1-echo"]
 i1-echo = ["u1-users"]
 u1-users = ["guest"]
 u1-rollback = ["u1-kernel"]

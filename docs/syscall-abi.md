@@ -7,6 +7,8 @@ experiment. The [U1 fixtures](architecture.md#ring-3-fixtures) implement
 `clock` and `tick` at vector `0x80`. The [I1 guest](architecture.md#echo-fixture)
 adds operations 16–19. Probe receives a call handle and Echo a receive
 handle in `rdi` at launch. Both values are 1 in their respective tasks.
+In the two-client tests the second Probe starts with `rsi = 1` as a
+payload label. Authority comes from the active root and kernel stack.
 The remaining initial general registers except RSP are zero.
 An unimplemented operation returns `UnknownOp` (1) and clears both
 result registers. The caller resumes without a scheduling change or new

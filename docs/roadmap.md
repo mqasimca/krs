@@ -90,10 +90,12 @@ test does not induce a hardware double fault. General scheduling,
 
 **Implemented subset.** The `i1-echo` QEMU guest runs one Probe, Echo
 and Heartbeat. It exercises I1-COPY and successful and rejected calls.
-The [host tests](../kernel/tests/ipc.rs) exercise a second client,
-one-slot saturation, slot exhaustion, reply replay, cancellation and
-deadline ordering. Guest concurrency, blocked receive, deadline-driven
-wakeups and the bounded waiter exploration remain open.
+The [race fixtures](architecture.md#echo-fixture)
+exercise two isolated clients, saturation, blocked receive, timer-driven
+cancellation, stale replies and Echo death. The [host tests](../kernel/tests/ipc.rs)
+also exercise slot exhaustion and caller exit. The [wait model](../kernel/tests/wait_model.rs)
+checks 7,560 schedules. Full exploration with identity reuse, physical
+pin accounting and a general scheduler remain open.
 
 **Acceptance criteria.** Give Probe a call handle at launch.
 Exercise empty and maximum-size payloads, an oversized message, an invalid

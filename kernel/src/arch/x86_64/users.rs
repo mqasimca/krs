@@ -28,7 +28,15 @@ mod time;
 #[cfg(feature = "i1-echo")]
 #[path = "users/ipc.rs"]
 mod ipc;
-const FRAMES: usize = if cfg!(feature = "i1-echo") { 96 } else { 64 };
+const TWO: bool = cfg!(any(feature = "i1-queue", feature = "i1-death"));
+const TIMED: bool = cfg!(any(feature = "i1-rxtime", feature = "i1-timeout"));
+const FRAMES: usize = if TWO {
+    112
+} else if cfg!(feature = "i1-echo") {
+    96
+} else {
+    64
+};
 const HPET: u64 = KERNEL + 509 * PAGE;
 const PAGE: u64 = 4096;
 const EDIT: u64 = KERNEL + 510 * PAGE;
@@ -42,7 +50,7 @@ static mut TABLES: Tables = Tables([[0; 512]; 3]);
 // Each stack starts with a non-present page in both final address spaces.
 #[repr(C, align(4096))]
 struct Stack([u8; 5 * 4096]);
-static mut STACKS: [Stack; 6] = [const { Stack([0; 5 * 4096]) }; 6];
+static mut STACKS: [Stack; 7] = [const { Stack([0; 5 * 4096]) }; 7];
 
 fn top(index: usize) -> u64 {
     (&raw const STACKS) as u64 + ((index + 1) * size_of::<Stack>()) as u64
@@ -79,7 +87,7 @@ unsafe fn kernel_tables(physical: u64, entries: &[Entry]) -> Option<u64> {
     l3[510] = (pdpt + PAGE) | 3;
     l2[0] = (pdpt + 2 * PAGE) | 3;
     for va in (KERNEL..end).step_by(PAGE as usize) {
-        if (0..6).any(|i| va == top(i) - size_of::<Stack>() as u64) {
+        if (0..7).any(|i| va == top(i) - size_of::<Stack>() as u64) {
             continue;
         }
         let flags = if va < ro {
@@ -92,7 +100,7 @@ unsafe fn kernel_tables(physical: u64, entries: &[Entry]) -> Option<u64> {
         l1[((va - KERNEL) / PAGE) as usize] = (physical + (va - KERNEL)) | flags;
     }
     l1[509] = 0xfed00000 | NX | 0x1b;
-    if cfg!(any(feature = "u1-spin", feature = "u1-stacks")) {
+    if TIMED || cfg!(any(feature = "u1-spin", feature = "u1-stacks")) {
         l1[511] = 0xfee00000 | NX | 0x1b;
     }
     Some(pdpt)
@@ -124,6 +132,8 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
     }
     #[cfg(feature = "i1-echo")]
     let echo = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/echo.elf"))).ok()?;
+    #[cfg(any(feature = "i1-queue", feature = "i1-death"))]
+    let second = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/probe.elf"))).ok()?;
     let probe = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/probe.elf"))).ok()?;
     let heartbeat = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/heartbeat.elf"))).ok()?;
     // SAFETY: Before any switch, on the only CPU under the loader contract.
@@ -163,6 +173,8 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
             (Heartbeat, heartbeat),
             #[cfg(feature = "i1-echo")]
             (krs_kernel::memory::frames::Space::Echo, echo),
+            #[cfg(any(feature = "i1-queue", feature = "i1-death"))]
+            (krs_kernel::memory::frames::Space::Probe2, second),
         ] {
             vm.map_zeroed(owner, TEXT, ReadWrite)?;
             bytes.copy_into(vm.page_mut(owner, TEXT)?);

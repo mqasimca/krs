@@ -211,7 +211,7 @@ fn final_roots_drop_boot_aliases_and_seal_both_text_pages() {
     }
     assert_eq!(
         vm.finish_users(0x300000).unwrap().roots(),
-        [BASE, BASE + 5 * PAGE, 0]
+        [BASE, BASE + 5 * PAGE, 0, 0]
     );
     for root in [0, 5] {
         assert_eq!(ram[root][256..511], [0; 255]);
@@ -259,7 +259,7 @@ fn echo_has_a_third_private_root() {
     }
     assert_eq!(
         vm.finish_users(0x300000).unwrap().roots(),
-        [BASE, BASE + 5 * PAGE, BASE + 10 * PAGE]
+        [BASE, BASE + 5 * PAGE, BASE + 10 * PAGE, 0]
     );
     assert_eq!(ram[13][0], BASE + 14 * PAGE + 5);
 }

@@ -38,7 +38,8 @@ def main(variant, review=None):
     directory = Path.home() / ".local/state/krs/runs" / run_id
     directory.mkdir(parents=True)
     print(directory, file=sys.stderr)
-    scenario = {"i1-echo": "I1-COPY", **dict.fromkeys(("u1-guard", "u1-kguard", "u1-ist", "u1-stacks"), "U1-ABI"),
+    scenario = {"i1-queue": "I1-QUEUE", "i1-wait": "I1-RACE", "i1-rxtime": "I1-RACE",
+                "i1-timeout": "I1-REPLY", "i1-death": "I1-RACE", "i1-echo": "I1-COPY", **dict.fromkeys(("u1-guard", "u1-kguard", "u1-ist", "u1-stacks"), "U1-ABI"),
                 "u1-rollback": "U1-LOAD", "u1-return": "U1-ABI", "u1-clock": "U1-ABI",
                 "u1-vector": "U1-STATE", "u1-port": "U1-STATE",
                 "u1-unknown": "U1-ABI", "u1-downgrade": "U1-PAGING",

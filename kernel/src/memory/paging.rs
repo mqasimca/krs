@@ -150,6 +150,7 @@ impl<const N: usize> Memory<'_, N> {
             self.destroy(Space::Probe);
             self.destroy(Space::Heartbeat);
             self.destroy(Space::Echo);
+            self.destroy(Space::Probe2);
         }
         result
     }
@@ -166,9 +167,10 @@ impl<const N: usize> Memory<'_, N> {
         {
             return Err(Error::InvalidAddress);
         }
-        let mut roots = [0; 3];
-        for space in [Space::Probe, Space::Heartbeat, Space::Echo] {
-            if space == Space::Echo && self.roots[space as usize].is_none() {
+        let mut roots = [0; 4];
+        for space in [Space::Probe, Space::Heartbeat, Space::Echo, Space::Probe2] {
+            if matches!(space, Space::Echo | Space::Probe2) && self.roots[space as usize].is_none()
+            {
                 continue;
             }
             let root = self.roots[space as usize].ok_or(Error::Unmapped)?;

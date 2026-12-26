@@ -201,7 +201,8 @@ every frame and releases ownership only after all checks succeed.
 Failure leaves the allocation unavailable and ends the guest.
 
 The kernel expects 23 recovered frames or 25 when Probe has an extra
-page and table in the downgrade or Echo guest. It clears Probe's fixed kernel stack and emits
+page and table in the downgrade or single-client Echo guest. Two clients
+release 48 frames together. The kernel clears each stopped client’s kernel stack and emits
 `KRS_PROBE_RECLAIMED`. Heartbeat must still see advancing guest time,
 its original stack word and private data before its second tick.
 For these recovery runs the runner requires the exact ordered markers,
@@ -235,11 +236,27 @@ activation Echo verifies the consumed right is stale. Probe checks all
 returned bytes, closes its handle and verifies a later call is stale.
 It faults on its guard so the independent Heartbeat checks cleanup.
 
-The fixed guest switches directly between one caller and Echo. Receive
-attempts require queued work. Deadlines are checked on transitions.
-The [call lifetime](#call-lifetime) and [waiter](#a-waiter-must-see-the-event)
-sections describe the full target including concurrent callers and
-asynchronous timeout handling. See [I1 status](roadmap.md#i1).
+Five more guests run [client](../kernel/src/user/race_client.S) and
+[Echo](../kernel/src/user/race_echo.S) assembly on a single CPU. The two
+dual-client cases reserve 112 frames and load the same client image into
+two private roots with distinct kernel stacks. Each caller has its own
+handle 1 and uses the same virtual reply address. The other cases use
+96 frames. The kernel chooses the next task at fixed points in each test.
+
+| Guest | Required behavior |
+| --- | --- |
+| `i1-queue` | Pause Echo. Reject the second call with `Busy`. Drain the first, retry the second and check each client's own bytes. |
+| `i1-wait` | Block Echo on an empty queue. Deliver directly on arrival and issue one reply right. |
+| `i1-rxtime` | Interrupt a spinning Probe, expire Echo's wait and verify the untouched destination. A second wait succeeds. |
+| `i1-timeout` | Interrupt a spinning Echo after delivery. Wake Probe with `TimedOut`, reject the old reply and complete a fresh call. |
+| `i1-death` | Fault Echo on its guard with one delivered and one queued request. Both callers check `PeerDied`, untouched buffers and revoked grants. |
+
+The [waiter](../kernel/src/ipc/waiter.rs) checks the queue and registers
+the destination under one exclusive borrow with interrupts masked.
+A committed wake stays available until taken. The two timer cases use
+local APIC interrupts to sample HPET against a 50 ms deadline. The death
+case stops Echo and retains its frames until shutdown. Replacement and
+reuse of the dead service belong to R1. See [I1 status](roadmap.md#i1).
 
 ## Rules the kernel must enforce
 
@@ -365,6 +382,14 @@ schedule and save the shortest witness for replay. Then check the corrected
 model. Compare the implementation's transitions with those expectations
 once it exists. Record exploration bounds and any unexplored states. A
 bounded model cannot establish unrestricted liveness.
+
+The [host model](../kernel/tests/wait_model.rs) saves the split-check
+witness `Check → Send(First) → Register → Switch`. It compares the endpoint
+with an independent oracle over 7,560 orders of an advisory check,
+registration, switch, two arrivals, two ordered clock steps, one reply
+attempt and death. The receive expires at step one and calls at step two.
+Separate tests reuse each caller's slot once. The enumeration excludes
+repeated receives, task identity reuse, physical pins and SMP.
 
 Repeat for the supervisor's [combined wait](syscall-abi.md#acceptance-and-open-decisions)
 at R1 and for any [faster IPC path](performance.md#where-to-spend-the-first-engineering-effort).

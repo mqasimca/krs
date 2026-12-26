@@ -1,9 +1,11 @@
 //! Bounded Echo endpoint. The adapter supplies authenticated identities,
 //! stable mappings and the monotonically sampled time under IF exclusion.
 mod buffers;
+mod waiter;
 use crate::memory::frames::Space;
 use Error::*;
 pub use buffers::{Message, buffers, destination, source};
+pub use waiter::Delivery;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u64)]
@@ -28,10 +30,10 @@ pub enum Operation {
 
 pub fn authorize(owner: Space, op: u64) -> Result<Operation, Error> {
     match (owner, op) {
-        (Space::Probe, 16) => Ok(Operation::Call),
+        (Space::Probe | Space::Probe2, 16) => Ok(Operation::Call),
         (Space::Echo, 17) => Ok(Operation::Receive),
         (Space::Echo, 18) => Ok(Operation::Reply),
-        (Space::Probe, 19) => Ok(Operation::Close),
+        (Space::Probe | Space::Probe2, 19) => Ok(Operation::Close),
         _ => Err(Denied),
     }
 }
@@ -53,6 +55,8 @@ struct Call {
 /// Handle 1 is local to each task. Only Echo can receive and use
 /// generation-specific reply handles, which always start above 1.
 pub struct Endpoint {
+    wait: Option<waiter::Wait>,
+    wake: Option<Result<Delivery, Error>>,
     alive: bool,
     grants: [bool; 2],
     last: u64,
@@ -70,6 +74,8 @@ impl Default for Endpoint {
 impl Endpoint {
     pub const fn new() -> Self {
         Self {
+            wait: None,
+            wake: None,
             alive: true,
             grants: [true; 2],
             last: 1,
@@ -98,7 +104,7 @@ impl Endpoint {
         if deadline <= now {
             return Err(TimedOut);
         }
-        destination(Space::Probe, dest)?;
+        destination(caller.space(), dest)?;
         if self.queued.is_some()
             || self.delivered.as_ref().is_some_and(|c| c.caller == caller)
             || self.failures[caller as usize].is_some()
@@ -107,17 +113,27 @@ impl Endpoint {
         }
         self.last.checked_add(1).ok_or(NoSpace).map(|right| {
             self.last = right;
-            self.queued = Some(Call {
+            let call = Call {
                 caller,
                 request,
                 destination: dest,
                 deadline,
                 right,
-            });
+            };
+            if let Some(wait) = self.wait.take() {
+                self.wake = Some(Ok(Delivery {
+                    dest: wait.dest,
+                    message: call.request,
+                    right,
+                }));
+                self.delivered = Some(call);
+            } else {
+                self.queued = Some(call);
+            }
         })
     }
 
-    /// One immediate receive attempt. A blocked receiver is outside this fixture.
+    /// Nonblocking attempt used by the atomic wait transaction.
     pub fn receive(
         &mut self,
         handle: u64,
@@ -130,6 +146,9 @@ impl Endpoint {
         }
         if deadline <= now {
             return Err(TimedOut);
+        }
+        if self.waiting() || self.wake.is_some() {
+            return Err(Busy);
         }
         if self.delivered.is_some() {
             return Err(NoSpace);
@@ -168,6 +187,7 @@ impl Endpoint {
     }
 
     pub fn expire(&mut self, now: u64) {
+        self.expire_wait(now);
         for slot in [&mut self.queued, &mut self.delivered] {
             if let Some(call) = slot
                 && (now >= call.deadline || !self.alive)

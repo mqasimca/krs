@@ -2,7 +2,7 @@
 use super::{APIC, EDIT, resources, time, top, traps};
 use crate::serial;
 use krs_kernel::{
-    memory::frames::Space::{self, Echo, Heartbeat, Probe},
+    memory::frames::Space::{self, Echo, Heartbeat, Probe, Probe2},
     process::entry::{Event, Phase, SCRATCH, Trap, event},
 };
 
@@ -11,7 +11,7 @@ static mut PHASE: Phase = Phase::Start;
 #[repr(C)]
 pub(super) struct Frame {
     pub(super) regs: [u64; 15],
-    trap: Trap,
+    pub(super) trap: Trap,
 }
 const _: () = assert!(size_of::<Frame>() == 176);
 
@@ -38,6 +38,8 @@ pub(super) unsafe fn prepare(owner: Space, trap: Trap) {
         // Initial handle 1 is local to each I1 task. Heartbeat has no IPC grant.
         if cfg!(feature = "i1-echo") && owner != Heartbeat {
             (*frame(owner)).regs[5] = 1;
+            // The schedule label is data only. CR3 and RSP0 authenticate the client.
+            (*frame(owner)).regs[4] = u64::from(owner == Probe2);
         }
     }
 }
@@ -47,7 +49,7 @@ fn fail() -> ! {
     serial::exit(0x12)
 }
 
-fn apic(offset: u64, value: u32) {
+pub(super) fn apic(offset: u64, value: u32) {
     // SAFETY: Timer fixture supervisor UC page at the checked xAPIC base.
     // All callers use aligned, writable 32-bit local APIC registers.
     unsafe {
@@ -55,7 +57,7 @@ fn apic(offset: u64, value: u32) {
     }
 }
 
-fn arm_timer() {
+pub(super) fn arm_timer() {
     apic(0xf0, 0x1ff);
     apic(0x3e0, 3);
     apic(0x320, 32);
@@ -76,7 +78,7 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
         };
         (live.roots(), PHASE)
     };
-    let Some(owner) = [Probe, Heartbeat, Echo]
+    let Some(owner) = [Probe, Heartbeat, Echo, Probe2]
         .into_iter()
         .find(|&s| roots[s as usize] == root && stack == frame(s))
     else {
@@ -86,6 +88,16 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
     // save stub. The Rust call stack grows below this frame.
     let saved = unsafe { &mut *stack };
     let observed = event(owner, saved.trap, address, saved.regs[0]);
+    #[cfg(feature = "i1-echo")]
+    if (super::TIMED && matches!(observed, Event::Timer | Event::EchoTimer))
+        || (cfg!(feature = "i1-death") && observed == Event::EchoGuard)
+    {
+        // SAFETY: Checked current CR3, frame and user privilege. IF clear.
+        unsafe {
+            let target = super::ipc::interrupt(owner, saved, observed);
+            return resume(target, roots, phase);
+        }
+    }
     let Some(next) = phase.advance(observed, saved.regs[11]) else {
         fail()
     };
@@ -127,7 +139,11 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
             if cfg!(feature = "u1-spin") {
                 arm_timer();
             }
-            Probe
+            if cfg!(any(feature = "i1-wait", feature = "i1-rxtime")) {
+                Echo
+            } else {
+                Probe
+            }
         }
         Event::Denied => {
             if cfg!(feature = "u1-stacks") {
@@ -233,7 +249,7 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
     unsafe { resume(target, roots, next) }
 }
 
-unsafe fn resume(target: Space, roots: [u64; 3], next: Phase) -> Resume {
+unsafe fn resume(target: Space, roots: [u64; 4], next: Phase) -> Resume {
     let stack = frame(target);
     // SAFETY: All selected frames were initialized before entry and remain on
     // distinct supervisor stacks. Commit RSP0 while IF remains clear.

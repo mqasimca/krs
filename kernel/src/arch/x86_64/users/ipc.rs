@@ -5,10 +5,16 @@ use super::{
     time,
 };
 use crate::serial;
-use core::arch::asm;
+#[path = "ipc/copy.rs"]
+mod copy;
+use copy::{publish, snapshot};
 use krs_kernel::{
-    ipc::{self, Client::First, Endpoint, Error, Message, Operation},
-    memory::frames::Space::{self, Echo, Probe},
+    ipc::{
+        self,
+        Client::{First, Second},
+        Endpoint, Error, Operation,
+    },
+    memory::frames::Space::{self, Echo, Probe, Probe2},
 };
 
 static mut ENDPOINT: Endpoint = Endpoint::new();
@@ -20,39 +26,13 @@ pub(super) unsafe fn retire() {
     // SAFETY: No transaction can hold a reference after its syscall returns.
     unsafe {
         (*endpoint).exit(First);
+        (*endpoint).exit(Second);
     }
 }
 
 fn now() -> u64 {
     // SAFETY: Called only under interrupt exclusion in the q35 handler.
     unsafe { time::now() }.unwrap_or_else(|| serial::exit(0x12))
-}
-
-fn snapshot(owner: Space, address: u64, length: u64) -> Result<Message, Error> {
-    let len = ipc::source(owner, address, length)?;
-    let mut bytes = [0; 64];
-    // SAFETY: The fixed mapping check covers every byte in the current
-    // task. No Rust slice is formed over discontiguous user pages.
-    for (i, b) in bytes[..len].iter_mut().enumerate() {
-        unsafe {
-            asm!("mov {byte}, byte ptr [{addr}]",byte=out(reg_byte) *b,addr=in(reg) address+i as u64,options(nostack,readonly,preserves_flags));
-        }
-    }
-    Message::new(&bytes[..len])
-}
-
-/// # Safety
-/// The selected root must own a validated writable 64-byte destination.
-/// All kernel mappings are identical, IF is clear and SMAP is disabled.
-unsafe fn publish(root: u64, dest: u64, data: &[u8]) {
-    // SAFETY: Interrupt exclusion pins both roots. REP copies precisely
-    // the validated bytes, including across a page boundary. DF is clear.
-    // No Rust code runs with the temporary CR3. Restore it before return.
-    unsafe {
-        asm!("mov rax,cr3","mov cr3,{root}","rep movsb","mov cr3,rax",
-        root=in(reg)root,out("rax") _,inout("rsi")data.as_ptr()=>_,
-        inout("rdi")dest=>_,inout("rcx")data.len()=>_,options(nostack));
-    }
 }
 
 fn result(saved: &mut Frame, status: u64, first: u64, second: u64) {
@@ -62,12 +42,13 @@ fn result(saved: &mut Frame, status: u64, first: u64, second: u64) {
 }
 
 /// # Safety
-/// The caller established the authenticated current frame and root, with
-/// no nested dispatch, scheduling or changes to any user mapping.
-pub(super) unsafe fn invoke(owner: Space, saved: &mut Frame, roots: [u64; 3]) -> Space {
+/// Authenticated current frame and root. IF is clear, and user mappings
+/// stay fixed until completion. Each client owns a distinct kernel stack.
+pub(super) unsafe fn invoke(owner: Space, saved: &mut Frame, roots: [u64; 4]) -> Space {
     let endpoint = &raw mut ENDPOINT;
-    // SAFETY: This is the sole CPU and terminal exceptions never dispatch.
+    // SAFETY: Terminal exceptions do not touch this CPU-local state.
     let ep = unsafe { &mut *endpoint };
+    let client = if owner == Probe2 { Second } else { First };
     let r = saved.regs;
     let (handle, src, len, dst) = (r[5], r[4], r[3], r[9]);
     let mut target = owner;
@@ -76,59 +57,170 @@ pub(super) unsafe fn invoke(owner: Space, saved: &mut Frame, roots: [u64; 3]) ->
             Operation::Call => {
                 ipc::buffers(owner, src, len, dst)?;
                 let request = snapshot(owner, src, len)?;
-                ep.call(First, handle, request, dst, r[7], now())?;
+                ep.call(client, handle, request, dst, r[7], now())?;
                 target = Echo;
+                if let Some(wake) = ep.take_wake() {
+                    if cfg!(feature = "i1-rxtime") {
+                        super::dispatch::apic(0x380, 0);
+                    }
+                    // SAFETY: Only a client can submit a call. Echo's frame
+                    // and validated destination are pinned while it waits.
+                    unsafe {
+                        let receiver = &mut *frame(Echo);
+                        match wake {
+                            Ok(d) => {
+                                publish(roots[Echo as usize], d.dest, d.message.bytes());
+                                result(receiver, 0, d.message.bytes().len() as u64, d.right);
+                                serial::emit(b"KRS_RX_WOKEN\n");
+                            }
+                            Err(error) => result(receiver, error as u64, 0, 0),
+                        }
+                    }
+                } else if cfg!(feature = "i1-queue") && owner == Probe {
+                    serial::emit(b"KRS_FIRST_QUEUED\n");
+                    target = Probe2;
+                } else if owner == Probe2 {
+                    serial::emit(b"KRS_SECOND_QUEUED\n");
+                }
             }
             Operation::Receive => {
-                ipc::destination(owner, src)?;
-                let (request, right) = ep.receive(handle, len, now())?;
-                // SAFETY: Validated above under the active Echo root.
+                let Some(d) = ep.wait(handle, src, len, now())? else {
+                    serial::emit(b"KRS_RX_BLOCKED\n");
+                    if cfg!(feature = "i1-rxtime") {
+                        super::dispatch::arm_timer();
+                    }
+                    target = Probe;
+                    return Ok((0, 0));
+                };
+                // SAFETY: Echo owns the checked destination under this root.
                 unsafe {
-                    publish(roots[Echo as usize], src, request.bytes());
+                    publish(roots[Echo as usize], d.dest, d.message.bytes());
                 }
-                return Ok((request.bytes().len() as u64, right));
+                if cfg!(feature = "i1-death") {
+                    serial::emit(b"KRS_FIRST_DELIVERED\n");
+                    target = Probe2;
+                }
+                if cfg!(feature = "i1-timeout") {
+                    super::dispatch::arm_timer();
+                }
+                return Ok((d.message.bytes().len() as u64, d.right));
             }
             Operation::Reply => {
                 ep.check_reply(handle, dst, now())?;
                 let message = snapshot(owner, src, len)?;
-                let (_, dest) = ep.reply(handle, dst, now())?;
-                // SAFETY: The sole blocked Probe retains the checked
-                // private destination. Its saved frame is distinct from Echo.
+                let (caller, dest) = ep.reply(handle, dst, now())?;
+                if cfg!(feature = "i1-timeout") {
+                    super::dispatch::apic(0x380, 0);
+                }
+                target = caller.space();
+                // SAFETY: The consumed right identifies a blocked client.
+                // Echo's active frame is distinct from both caller frames.
                 unsafe {
-                    publish(roots[Probe as usize], dest, message.bytes());
-                    result(&mut *frame(Probe), 0, len, 0);
+                    publish(roots[target as usize], dest, message.bytes());
+                    result(&mut *frame(target), 0, len, 0);
                 }
                 match len {
                     0 => serial::emit(b"KRS_IPC_EMPTY\n"),
                     64 => serial::emit(b"KRS_IPC_64\n"),
+                    8 if caller == First => serial::emit(b"KRS_REPLY_FIRST\n"),
+                    8 => serial::emit(b"KRS_REPLY_SECOND\n"),
                     _ => {}
                 }
-                target = Probe;
             }
             Operation::Close => {
-                ep.close(First, handle)?;
+                ep.close(client, handle)?;
                 serial::emit(b"KRS_IPC_CLOSED\n");
+                if cfg!(feature = "i1-queue") {
+                    target = if owner == Probe { Probe2 } else { Probe };
+                }
             }
         }
         Ok::<_, Error>((0, 0))
     })();
     match outcome {
         Err(e) => {
-            if owner == Echo && e == Error::StaleHandle && r[0] == 18 {
-                serial::emit(b"KRS_IPC_STALE\n");
+            match (owner, e, r[0]) {
+                (Echo, Error::StaleHandle, 18) => serial::emit(b"KRS_IPC_STALE\n"),
+                (Probe2, Error::Busy, 16) if cfg!(feature = "i1-queue") => {
+                    serial::emit(b"KRS_SECOND_BUSY\n");
+                    target = Echo;
+                }
+                (Probe2, Error::StaleHandle, 19) if cfg!(feature = "i1-death") => {
+                    serial::emit(b"KRS_SECOND_PEER_DIED\n");
+                    target = Probe;
+                }
+                (Probe, Error::StaleHandle, 19) if cfg!(feature = "i1-death") => {
+                    serial::emit(b"KRS_FIRST_PEER_DIED\n")
+                }
+                _ => {}
             }
             result(saved, e as u64, 0, 0);
         }
         Ok((a, b)) => result(saved, 0, a, b),
     }
-    if owner == Echo
-        && let Some(error) = ep.take_failure(First)
-    {
-        // SAFETY: Echo is current and the expired caller is blocked.
-        unsafe {
-            result(&mut *frame(Probe), error as u64, 0, 0);
+    if owner == Echo {
+        for caller in [First, Second] {
+            if let Some(error) = ep.take_failure(caller) {
+                // SAFETY: Only blocked callers have a pending completion.
+                unsafe {
+                    result(&mut *frame(caller.space()), error as u64, 0, 0);
+                }
+                target = caller.space();
+            }
         }
-        target = Probe;
     }
     target
+}
+
+/// # Safety
+/// On an authenticated user interrupt frame, IF clear. Only the timer
+/// fixtures and Echo's controlled guard fault enter here.
+pub(super) unsafe fn interrupt(
+    owner: Space,
+    saved: &mut Frame,
+    event: krs_kernel::process::entry::Event,
+) -> Space {
+    use super::dispatch::{apic, arm_timer};
+    use krs_kernel::process::entry::Event;
+    let endpoint = &raw mut ENDPOINT;
+    // SAFETY: No syscall can overlap this entry on the only CPU.
+    let ep = unsafe { &mut *endpoint };
+    if event == Event::EchoGuard {
+        ep.die(now());
+        for client in [First, Second] {
+            if ep.take_failure(client) != Some(Error::PeerDied) {
+                serial::exit(0x12);
+            }
+            // SAFETY: Both callers are blocked on private stacks, Echo is current.
+            unsafe {
+                result(&mut *frame(client.space()), Error::PeerDied as u64, 0, 0);
+            }
+        }
+        serial::emit(b"KRS_ECHO_GUARD\n");
+        return Probe2;
+    }
+    apic(0xb0, 0);
+    saved.trap.flags &= !(1 << 16);
+    ep.expire(now());
+    if owner == Probe && ep.take_wake() == Some(Err(Error::TimedOut)) {
+        // SAFETY: Receiver was blocked and Probe is current.
+        unsafe {
+            result(&mut *frame(Echo), Error::TimedOut as u64, 0, 0);
+        }
+        serial::emit(b"KRS_RX_TIMER\n");
+        return Echo;
+    }
+    if owner == Echo && ep.take_failure(First) == Some(Error::TimedOut) {
+        // SAFETY: Echo is current and the caller's frame remains pinned.
+        unsafe {
+            result(&mut *frame(Probe), Error::TimedOut as u64, 0, 0);
+        }
+        serial::emit(b"KRS_CALL_TIMER\n");
+        return Probe;
+    }
+    // A one-shot IRQ can already be pending when a reply disarms it.
+    if ep.waiting() || (owner == Echo && cfg!(feature = "i1-timeout")) {
+        arm_timer();
+    }
+    owner
 }

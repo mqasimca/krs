@@ -37,7 +37,12 @@ pub(super) unsafe fn reap(root: u64) -> bool {
         };
         let stack = (top(Probe as usize) - 16384) as *mut u8;
         stack.write_bytes(0, 16384);
-        let expected = if cfg!(any(feature = "u1-downgrade", feature = "i1-echo")) {
+        let expected = if super::TWO {
+            let second =
+                (top(krs_kernel::memory::frames::Space::Probe2 as usize) - 16384) as *mut u8;
+            second.write_bytes(0, 16384);
+            48
+        } else if cfg!(any(feature = "u1-downgrade", feature = "i1-echo")) {
             25
         } else {
             23

@@ -25,6 +25,8 @@ krs/
 │   ├── tests/boot_handoff.rs     B1  numeric handoff fixtures
 │   ├── tests/address_spaces.rs   U1  frame and page-table fixtures
 │   ├── tests/ipc.rs              I1  endpoint and buffer cases
+│   ├── tests/waiters.rs          I1  delivery and deadline boundaries
+│   ├── tests/wait_model.rs       I1  bounded race schedules
 │   ├── tests/lifecycle.rs        U1  clock, staging and cleanup
 │   ├── tests/user_entry.rs       U1  return and fault attribution
 │   ├── tests/user_image.rs       U1  synthetic user executable checks
@@ -48,7 +50,8 @@ krs/
 │       │   ├── users/time.rs     U1  HPET access
 │       │   ├── users/resources.rs U1 inactive frame cleanup
 │       │   ├── users/dispatch.rs U1  select the next kernel stack
-│       │   └── users/ipc.rs      I1  syscall adapter and bounded copies
+│       │   ├── users/ipc.rs      I1  syscall and interrupt adapter
+│       │   └── users/ipc/copy.rs I1  bounded user copies
 │       ├── memory/paging.rs      U1  private four-level table builder
 │       ├── memory/frames.rs      U1  physical frame ownership
 │       ├── process/image.rs      U1  user ELF validation before allocation
@@ -61,6 +64,7 @@ krs/
 │       ├── handles.rs            I1  object rights and lifetime
 │       ├── ipc.rs                I1  calls, replies and cancellation
 │       ├── ipc/buffers.rs        I1  private ranges and snapshots
+│       ├── ipc/waiter.rs         I1  receive registration and wakeup
 │       └── fault.rs              R1  child termination and notification
 ├── crates/
 │   ├── abi/src/lib.rs            U1  syscall IDs and status codes

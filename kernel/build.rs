@@ -36,17 +36,33 @@ fn build_users() {
     assert!(variants.len() <= 1, "select one U1 stimulus");
     let ipc = env::var_os("CARGO_FEATURE_I1_ECHO").is_some();
     assert!(!ipc || variants.is_empty(), "select one launch profile");
+    let schedules: Vec<_> = ["QUEUE", "WAIT", "RXTIME", "TIMEOUT", "DEATH"]
+        .into_iter()
+        .filter(|name| env::var_os(format!("CARGO_FEATURE_I1_{name}")).is_some())
+        .collect();
+    assert!(schedules.len() <= 1, "select one IPC fixture");
     for name in ["heartbeat", "probe", "echo"] {
         if name == "echo" && !ipc {
             continue;
         }
-        let source = if name == "probe" && ipc {
+        let source = if !schedules.is_empty() && name != "heartbeat" {
+            if name == "probe" {
+                "race_client"
+            } else {
+                "race_echo"
+            }
+        } else if name == "probe" && ipc {
             "client"
         } else {
             name
         };
         let obj = format!("{out}/{name}.o");
         let mut assembler = Command::new("as");
+        if let Some(schedule) = schedules.first()
+            && name != "heartbeat"
+        {
+            assembler.args(["--defsym", &format!("{schedule}=1")]);
+        }
         if (name == "probe" && !ipc) || variants.contains(&"STACKS") {
             let variant = variants.first().copied().unwrap_or("KERNEL");
             assembler.args(["--defsym", &format!("{variant}=1")]);

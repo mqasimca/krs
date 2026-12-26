@@ -120,3 +120,19 @@ class Boot(unittest.TestCase):
                       serial.replace(b"KRS_PROBE_GATE\n", b""),
                       serial.replace(b"KRS_HEARTBEAT_GATE\n", b"")):
             self.assertEqual(classify("u1-stacks", data, wrong)[1], "failed")
+
+    def test_ipc_schedules_require_distinct_ordered_evidence(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
+        for variant, sequence in [
+            ("i1-queue", "FIRST_QUEUED SECOND_BUSY REPLY_FIRST IPC_CLOSED SECOND_QUEUED REPLY_SECOND IPC_CLOSED"),
+            ("i1-wait", "RX_BLOCKED RX_WOKEN REPLY_FIRST IPC_CLOSED"),
+            ("i1-rxtime", "RX_BLOCKED RX_TIMER RX_BLOCKED RX_WOKEN REPLY_FIRST IPC_CLOSED"),
+            ("i1-timeout", "PROBE_CLOCK CALL_TIMER IPC_STALE REPLY_FIRST IPC_CLOSED"),
+            ("i1-death", "FIRST_DELIVERED SECOND_QUEUED ECHO_GUARD SECOND_PEER_DIED FIRST_PEER_DIED"),
+        ]:
+            markers = ("HEARTBEAT_1 " + sequence + " PROBE_GUARD_PF PROBE_RECLAIMED HEARTBEAT_2 BOOT_OK").split()
+            lines = [f"KRS_{marker}\n".encode() for marker in markers]
+            self.assertEqual(classify(variant, data, b"".join(lines))[1], "passed")
+            for index in range(len(lines)):
+                partial = b"".join(lines[:index] + lines[index + 1:])
+                self.assertEqual(classify(variant, data, partial)[1], "failed")

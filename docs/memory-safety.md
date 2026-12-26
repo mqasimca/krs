@@ -83,10 +83,10 @@ toolchain change. It does not cover debug builds or future U1 stacks.
 The [reviewed](../tools/b1/reviewed.json) `u1-memory` image still uses
 the 64 KiB bootstrap stack. The physical pool lives in usable RAM.
 For this linked ELF the entry word, six saved registers and stack
-adjustments of `0x1000` and `0xc18` consume 7,248 bytes. The largest
+adjustments of `0x1000` and `0xc28` consume 7,264 bytes. The largest
 additional path is the call to `map_zeroed` with six register saves and
 56 local bytes, followed by up to 40 bytes for the panic chain. The
-conservative total is **7,400 bytes**. The indirect call slot at
+conservative total is **8,192 bytes**. The indirect call slot at
 `0xffffffff800050a8` resolves to the stackless `memset` routine.
 The CR3 switch, load and restore use no stack. No interrupt nesting or
 user transition is permitted here. Repeat the disassembly review with
@@ -94,32 +94,33 @@ user transition is permitted here. Repeat the disassembly review with
 
 ## Ring 3 stack review
 
-The [reviewed images](../tools/b1/reviewed.json) use a **4,096-byte**
-bootstrap bound for the fifteen U1 Ring 3 guests and **4,608 bytes**
-for `i1-echo`. In the linked `b1` disassembly U1 uses at most 3,552
-bytes including the entry word. Rollback uses 3,488 bytes with another
-320 for staging. Echo uses 3,600 bytes with another 384 for staging.
-Below either entry or staging, allow 120 bytes plus a return word for
-the largest callee and another 80 bytes for nested leaf and panic paths.
-The separate ELF validation chain uses 56 and 80 bytes plus two return
-addresses. Descriptor setup includes two temporary pushes in at most 56 bytes.
+The [reviewed images](../tools/b1/reviewed.json) use a **4,608-byte**
+bootstrap bound for all fifteen U1 Ring 3 guests and six I1 guests.
+In the linked `b1` images the largest entry including the entry word
+uses 3,712 bytes. Allow another 448 for staging, 144 for a table
+operation and 128 for nested leaf and panic paths, including return
+addresses. The separate ELF validation chain uses 56 and 80 bytes plus
+two return addresses. Descriptor setup includes two temporary pushes
+in at most 56 bytes.
 
 Indirect calls resolve to stackless `memset` and `memcpy`. The table
 gives the slots relative to the kernel base in that order.
 
 | Guest | Clear | Copy |
 | --- | --- | --- |
-| U1 Ring 3 default | `0x51a0` | `0x51c0` |
-| `u1-rollback` | `0x61a0` | `0x61a8` |
-| `u1-ist` | `0x51a8` | `0x51c8` |
-| `u1-stacks` | `0x61a0` | `0x61c0` |
-| `i1-echo` | `0x72b0` | `0x72b8` |
+| U1 Ring 3 default | `0x51a8` | `0x51c8` |
+| `u1-rollback` | `0x61a8` | `0x61b0` |
+| `u1-ist` | `0x51b0` | `0x51d0` |
+| `u1-stacks`, `u1-downgrade` | `0x61a8` | `0x61c8` |
+| I1 single client | `0x8330` | `0x8338` |
+| `i1-queue`, `i1-death` | `0x8340` | `0x8348` |
 
 Each task has a 16 KiB kernel stack with a 4 KiB guard. From aligned
 RSP0 the hardware frame, normalized error and vector and 15 saved
 registers occupy 176 bytes. Add the dispatch return address, up to
-88 bytes for U1 dispatch or 520 for I1 and 128 for callees including
-the panic chain. Reserve another 128 bytes for alignment and a terminal
+104 bytes for U1 dispatch or 616 for I1 and 384 for callees including
+the panic chain. The I1 call path uses 120 bytes and a 144-byte closure
+plus two return addresses. Reserve another 128 bytes for alignment and a terminal
 kernel fault. The I1 copy temporarily selects a validated root with
 interrupts masked. The stack stays mapped and the instruction block
 uses no stack space.

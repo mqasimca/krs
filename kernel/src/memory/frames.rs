@@ -11,6 +11,7 @@ pub enum Space {
     Probe,
     Heartbeat,
     Echo,
+    Probe2,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -43,7 +44,7 @@ impl<const N: usize> Region<N> {
             base: self.base,
             pages,
             owners: [None; N],
-            roots: [None; 3],
+            roots: [None; 4],
         }
     }
 }
@@ -54,7 +55,7 @@ pub struct Memory<'a, const N: usize> {
     base: u64,
     pub(super) pages: &'a mut [Page; N],
     pub(super) owners: [Option<Space>; N],
-    pub(super) roots: [Option<usize>; 3],
+    pub(super) roots: [Option<usize>; 4],
 }
 
 impl<const N: usize> Memory<'_, N> {
@@ -125,12 +126,12 @@ fn first_fit(map: &[Entry], occupied: &[Range<u64>], count: u64) -> Result<u64, 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Active<const N: usize> {
     pub(super) base: u64,
-    pub(super) roots: [u64; 3],
+    pub(super) roots: [u64; 4],
     pub(super) owners: [Option<Space>; N],
 }
 
 impl<const N: usize> Active<N> {
-    pub fn roots(&self) -> [u64; 3] {
+    pub fn roots(&self) -> [u64; 4] {
         self.roots
     }
 
@@ -147,9 +148,10 @@ impl<const N: usize> Active<N> {
             return None;
         }
         self.roots[Space::Probe as usize] = 0;
+        self.roots[Space::Probe2 as usize] = 0;
         let mut count = 0;
         for (index, owner) in self.owners.iter().enumerate() {
-            if *owner == Some(Space::Probe) {
+            if matches!(*owner, Some(Space::Probe | Space::Probe2)) {
                 if !scrub(self.base + index as u64 * PAGE) {
                     return None;
                 }
@@ -157,7 +159,7 @@ impl<const N: usize> Active<N> {
             }
         }
         for owner in &mut self.owners {
-            if *owner == Some(Space::Probe) {
+            if matches!(*owner, Some(Space::Probe | Space::Probe2)) {
                 *owner = None;
             }
         }

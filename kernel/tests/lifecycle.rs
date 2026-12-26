@@ -138,7 +138,7 @@ fn retire_only_after_switch_and_release_only_after_scrubbing() {
         }
         let expected = [0x100000, 0x101000, 0x102000, 0x103000, 0x104000];
         assert_eq!(seen, expected[..if fail { 3 } else { 5 }]);
-        assert_eq!(live.roots(), [0, 0x105000, 0]);
+        assert_eq!(live.roots(), [0, 0x105000, 0, 0]);
         assert_eq!(live.available(), if fail { 0 } else { 5 });
         assert_eq!(ram[9], [0xdead; 512]);
     }
@@ -155,4 +155,48 @@ fn split_counter_retries_rollover_but_stops_on_an_unstable_device() {
         assert_eq!(clock.read(|| reads.next().unwrap()), expected);
         assert!(reads.next().is_none());
     }
+}
+
+#[test]
+fn two_clients_retire_together_without_releasing_echo_or_heartbeat() {
+    use krs_kernel::memory::frames::Space::{Echo, Probe2};
+    let mut ram = Box::new([[0; 512]; 20]);
+    let mut vm = Region::select(
+        &[Entry {
+            base: 0x100000,
+            length: 20 * 4096,
+            kind: Kind::Usable,
+        }],
+        &[],
+    )
+    .unwrap()
+    .attach(&mut ram);
+    for owner in [Probe, Heartbeat, Echo, Probe2] {
+        vm.map_zeroed(owner, 0x400000, ReadWrite).unwrap();
+    }
+    let mut live = vm.finish_users(0x300000).unwrap();
+    let [first, hb, service, second] = live.roots();
+    for active in [first, service, second] {
+        assert_eq!(
+            live.reap_probe(active, |_| panic!("premature release")),
+            None
+        );
+    }
+    let mut seen = vec![];
+    assert_eq!(
+        live.reap_probe(hb, |addr| {
+            seen.push(addr);
+            true
+        }),
+        Some(10)
+    );
+    assert_eq!(
+        seen,
+        (0..5)
+            .chain(15..20)
+            .map(|i| 0x100000 + i * 4096)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(live.available(), 10);
+    assert_eq!(live.roots(), [0, hb, service, 0]);
 }
