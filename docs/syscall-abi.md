@@ -1,0 +1,157 @@
+# Syscall ABI
+
+[Architecture](architecture.md) · [Threat model](threat-model.md) · [Milestones](roadmap.md)
+
+**Draft v1 for x86_64.** These are proposed assignments for the first
+experiment. No binaries implement them. Build the kernel and runtime together.
+Keep numbers in `crates/abi` and raw entry code in the architecture adapter
+and `crates/runtime`. Service message formats belong in `crates/protocol`.
+
+## Entry and return
+
+Propose a user-callable interrupt gate at vector `0x80` for U1. Reserve
+that vector before assigning device interrupts. Enter on a kernel-owned
+stack. Keep the interrupt frame private and clear the direction flag before
+running Rust. Validate the user instruction pointer, stack, selectors and
+allowed flags before returning. Terminate the offending process on an
+invalid return context.
+
+| Register | On entry | On return |
+| --- | --- | --- |
+| `rax` | Operation number | Status code |
+| `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9` | Arguments 1 through 6 | Original values |
+| `rcx`, `r11` | Ignored | Results 1 and 2 |
+| Other general registers | Caller state | Original values |
+
+All words are unsigned 64-bit values. Zero unused arguments and unused
+results. On error both results are zero. The runtime must declare the
+result registers, flags and memory effects to the compiler. Do not expose
+kernel addresses or uninitialized padding. Until context switching covers floating-point
+and vector state, enforce that restriction in hardware and test a user
+instruction that triggers the trap. Compiler flags alone cannot constrain
+arbitrary user instructions.
+
+## Proposed operations
+
+Arguments are listed in register order. A dash means no argument or result.
+Deadlines are absolute monotonic guest nanoseconds. An expired IPC deadline
+returns `TimedOut` without enqueuing work. The same absolute call deadline
+covers queueing, delivery and reply. The receiver's wait deadline is
+independent. A timed-out receive consumes no request or reply slot.
+
+| ID | Operation | Arguments | Success results | First use |
+| --- | --- | --- | --- | --- |
+| 0 | `clock` | — | Current guest ns | U1 |
+| 1 | `sleep_until` | Deadline | — | U1 |
+| 2 | `exit` | Exit code | Does not return | U1 |
+| 3 | `tick` | — | — | U1 test image |
+| 4 | `probe_result` | Observed status, validation result, lookup outcome | — | R1 test image |
+| 16 | `call` | Endpoint, request address, length, reply address, deadline, trace tag | Reply length, optional grant | I1 |
+| 17 | `receive` | Endpoint, destination, deadline | Request length, reply right | I1 |
+| 18 | `reply` | Reply right, source, length, optional grant | — | I1 |
+| 19 | `close` | Handle | — | I1 |
+
+`sleep_until` succeeds immediately for a past deadline. Only Heartbeat can
+emit a tick. The kernel supplies its identity and timestamp. A trace tag
+is diagnostic metadata and must be zero outside the test image.
+
+Only the test Probe can submit a [client report](recovery.md#calls-and-grants).
+Use a defined status below. Encode validation as 0 (no payload on error),
+1 (matched) or 2 (mismatched). For lookup replies encode 1 (available),
+2 (unavailable) or 3 (denied). Use 0 for other calls and IPC errors.
+Probe validates the decoded reply and presence or absence of a grant.
+The host verifies target identity against kernel grant and delivery events.
+
+Bind the report to the most recent unreported `call` return on that thread.
+Record the kernel status, attempt and call identities when applicable,
+and observed fields separately. Return `Denied` for the wrong role and
+`InvalidArgument` for unknown codes, duplicates or no pending return.
+Preserve a valid report that disagrees with the kernel as evidence of
+failure. A new call retires the preceding reporting opportunity. A report
+cannot affect a call or grant. Omit both reporting operations outside tests.
+
+## Buffer and handle contract
+
+- Each receive and reply destination must hold 64 writable bytes. Copy only
+  the returned length. Source length is 0–64 bytes. Ignore the source address
+  for zero length. Keep source and destination ranges disjoint, including
+  backing bytes. For the initial private-memory design, allow only one
+  user mapping of each private frame. Check the full 64-byte destination
+  capacity even if the reply later uses fewer bytes.
+- Before queueing, check length, arithmetic overflow, user bounds and every
+  page's effective permissions. Snapshot request bytes. Keep the reply
+  destination mapped until completion or cancellation. Keep a blocked
+  receive destination stable until delivery or cancellation as well.
+  A rejected range must leave every destination byte unchanged.
+- Handle zero means no grant. All other handles are process-local and opaque.
+  A lookup grant installs a fresh call-only handle in the caller. The
+  supervisor retains its own authority. Echo must pass zero for a grant.
+- Use page-by-page copies tied to the owning address space. Verify every
+  page before the first write. Keep mappings stable until the copy finishes.
+  Never construct one Rust slice over unrelated frames. An unexpected
+  fault during a supposedly safe copy fails the trial. The
+  [cancellation test](memory-safety.md#a-cancellation-that-could-corrupt-the-next-process)
+  covers a late reply after the destination changes owner.
+- In this draft `close` releases a persistent call handle. Reject attempts
+  to close receive or one-use reply rights with `Denied`. Terminal call
+  transitions or process teardown reclaim those rights. Require finite
+  deadlines for calls in all scenarios.
+
+## Reply outcomes
+
+Validate the live right and resolve expiry under the [call lifetime rules](architecture.md#call-lifetime)
+before changing a destination. A successful reply commits the bytes, any
+permitted grant and the terminal status together. On error, leave destination
+bytes and grant slots unchanged.
+
+| Condition | Operation result | Effect on the call |
+| --- | --- | --- |
+| No slot for a reply right at receive | Receiver gets `NoSpace` | Leave the request queued under its original deadline |
+| Invalid length, unreadable source or forbidden grant on a live reply | Replier gets the matching validation error | Keep the right live for a corrected reply until termination |
+| Valid lookup reply but caller has no free grant slot | Replier and caller get `NoSpace` | Consume the reply right and complete once |
+| Requested Echo died before the lookup grant committed | Supervisor gets `StaleHandle` for the grant source | Keep the live lookup reply right for an unavailable response without a grant |
+| Reply follows timeout, caller exit, endpoint death or successful reply | Replier gets `StaleHandle` for the reply right | No second completion or grant |
+
+The two `StaleHandle` cases refer to different objects. The supervisor
+may retry a failed grant as a grant-free reply on the same lookup right.
+If that right is already stale, stop. Never retry the original service call.
+
+## Status codes
+
+| Value | Name | Meaning |
+| --- | --- | --- |
+| 0 | `Ok` | Operation succeeded |
+| 1 | `UnknownOp` | Unassigned operation |
+| 2 | `InvalidArgument` | Bad length, overlapping buffers or invalid option |
+| 3 | `BadAddress` | Overflow or inaccessible user range |
+| 4 | `Denied` | Missing authority or wrong object type |
+| 5 | `StaleHandle` | Absent, revoked or consumed handle |
+| 6 | `Busy` | Endpoint queue full |
+| 7 | `TimedOut` | Deadline reached |
+| 8 | `PeerDied` | Endpoint died during an accepted call |
+| 9 | `NoSpace` | Required handle slot unavailable |
+
+A lookup service reply distinguishes `available`, `unavailable` and
+`denied`. Only `available` carries a nonzero grant. The latter two are
+successful IPC with no grant. A kernel refusal to install unauthorized
+rights is a syscall error. Specify the service encoding in `protocol`.
+
+## Acceptance and open decisions
+
+U1 must test register preservation, unknown operations, clock monotonicity
+and invalid return contexts. I1 must test exact lengths 0, 64 and 65, a
+cross-page rejection and the I1 [race cases](architecture.md#call-lifetime).
+Exercise lookup and delegation once R1 adds the supervisor.
+Before U1, settle process entry, memory ranges and initial handle delivery.
+Before R1, assign operations for template launch, readiness, publication,
+endpoint administration, stopping a starting child and reaping a dead one.
+Provide one bounded wait across lookup endpoints, reserved child events
+and an absolute deadline. Check pending events and enter the wait
+atomically. Process deaths before lookups. Test a death just before the
+wait and a lookup while a restart timer is armed. Reuse the [waiter
+tests](architecture.md#a-waiter-must-see-the-event) to check that no
+event needs a second notification.
+
+Require a launch handle and reject caller-supplied image addresses, rights
+outside the template and cross-role grants. Follow the [supervisor limits](security-architecture.md#limit-the-supervisor).
+The table covers U1 and I1 plus the R1 test observation.

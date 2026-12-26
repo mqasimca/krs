@@ -1,0 +1,125 @@
+# Repository layout
+
+[Overview](../README.md) · [Agent guide](../AGENTS.md) · [Milestones](roadmap.md)
+
+## What exists today
+
+The repository contains Markdown only. Start with `README.md` for the project,
+`AGENTS.md` for task routing and `CONTRIBUTING.md` for review. The [overview](../README.md)
+links to every design guide in `docs/`.
+
+## Proposed source tree
+
+Create each path when its first working milestone needs it. The IDs point to
+the [roadmap](roadmap.md). Indented files belong to the package above them.
+
+```text
+krs/
+├── Cargo.toml                    B1  virtual workspace, explicit members
+├── Cargo.lock                    B1  pinned dependency resolution
+├── rust-toolchain.toml           B1  pinned compiler and guest target
+├── boot/
+│   ├── plugins/                  R1  one TOML manifest per child role
+│   └── limine.conf               B1  image paths and boot settings
+├── kernel/
+│   ├── Cargo.toml                B1  freestanding kernel binary
+│   ├── linker.ld                 B1  kernel image layout
+│   └── src/
+│       ├── lib.rs                B1  host-testable, hardware-free kernel logic
+│       ├── main.rs               B1  entry, startup order, panic path
+│       ├── boot/limine.rs        B1  revision check and boot protocol adapter
+│       ├── memory/map.rs         B1  validate and reserve memory ranges
+│       ├── arch/x86_64/
+│       │   ├── serial.rs         B1  serial marker and test exit
+│       │   ├── paging.rs         U1  hardware page-table operations
+│       │   ├── traps.rs          U1  interrupts and exceptions
+│       │   └── syscall.rs        U1  user entry and return
+│       ├── memory/frames.rs      U1  physical frame ownership
+│       ├── process.rs            U1  image loading and address spaces
+│       ├── trace.rs              U1  bounded test events and guest timestamps
+│       ├── scheduler.rs          U1  preemption and wakeups
+│       ├── handles.rs            I1  object rights and lifetime
+│       ├── ipc.rs                I1  calls, replies and cancellation
+│       └── fault.rs              R1  child termination and notification
+├── crates/
+│   ├── abi/src/lib.rs            U1  syscall IDs and status codes
+│   ├── runtime/src/lib.rs        U1  userspace entry and syscall wrappers
+│   └── protocol/src/lib.rs       I1  service message codecs
+├── services/
+│   ├── heartbeat/src/main.rs     U1  independent progress witness
+│   ├── echo/src/main.rs          I1  stateless request handler
+│   └── supervisor/src/
+│       ├── main.rs               R1  service lookup and lifecycle
+│       └── policy.rs             R1  restart budget and readiness
+├── tests/
+│   ├── guests/probe/src/main.rs  U1  test client and negative cases
+│   ├── fixtures/                 B1  reviewed expectations and synthetic logs
+│   └── scenarios/                B1  scenario IDs, variants and stimuli
+└── tools/xtask/src/
+    ├── main.rs                   B1  host command dispatch
+    ├── scenario.rs               B1  discover cases and select test layer
+    ├── result.rs                 B1  verdict, evidence paths and output formats
+    ├── manifest.rs               R1  validate and encode launch records
+    ├── image.rs                  B1  assemble the boot image
+    ├── qemu.rs                   B1  QMP, serial, guest exit and host timeout
+    ├── events.rs                 U1  decode bounded guest events
+    └── report.rs                 E1  aggregate and compare saved results
+```
+
+Each package needs its own `Cargo.toml`. The tree omits repeated manifests,
+module declarations and test fixtures. Keep hardware-specific operations
+under `arch/x86_64/`. Keep policy in ordinary Rust so it can run in host tests.
+
+## Dependency rules
+
+| Package | Allowed local dependencies | Build context |
+| --- | --- | --- |
+| `abi`, `protocol` | None | Host tests and freestanding library |
+| `kernel` | `abi` | Guest binary and host library tests |
+| `runtime` | `abi` | Guest userspace |
+| Services and Probe | `runtime`, `protocol`, `abi` | Guest userspace |
+| `xtask` | `protocol` for shared decoding if needed | Host with `std` |
+
+The kernel treats service payloads as opaque bytes. Define syscall numbers
+in `abi` and service operations in `protocol`. Encode fields explicitly with
+fixed widths and little-endian byte order. Never transmit a Rust reference,
+`usize`, or the memory representation of a Rust enum across that boundary.
+
+## Build and test placement
+
+- Use a virtual Cargo workspace with an explicit resolver. Start with
+  edition 2024 and resolver 3. Pass the guest target to guest builds only.
+  The host runner must still have access to `std`.
+- Start the kernel with `x86_64-unknown-none`. Before U1, define the user
+  image link address, stack alignment and entry convention. Review the proposed syscall register
+  map in the [ABI draft](syscall-abi.md). The kernel target alone supplies no userspace runtime.
+- Give userspace its own link profile. Start with static relocation, a
+  non-PIE link and a code model suited to the selected low user addresses.
+  Check the final ELF header for `ET_EXEC` and validate its [load segments](security-architecture.md#before-user-entry)
+  before packaging. Test that a position-independent `ET_DYN` image is
+  rejected. Confirm the selected target and flags on the pinned toolchain.
+- Put unit tests beside the pure logic they exercise. Test map validation
+  through the kernel library on the host. Keep the boot adapter, panic
+  handler, linker script and assembly confined to the guest binary.
+  Put interactions that require privilege transitions in `tests/guests/` and drive them
+  through `tests/scenarios/`. Keep disposable build outputs in
+  `target/krs/`. Preserve run inputs, logs and reports in the
+  [runner-owned evidence root](storage.md#keeping-the-original-failure)
+  outside the checkout.
+- Apply the [safe crate policy](memory-safety.md#where-unsafe-operations-may-live).
+  Keep raw entry symbols in the runtime and the guest kernel binary. The
+  guest binary calls the safe kernel library for decisions. Do not compile
+  hardware access into that library through a target-specific module.
+  Keep [intentional fault stimuli](memory-safety.md#fault-tests-must-have-defined-behavior)
+  in the test runtime, with only the selected fixture linked.
+  Keep expected permission fixtures
+  under `tests/fixtures/`, independent of the manifest compiler.
+- Keep runner logic and [attempt artifacts](agent-debugging.md#result-contract)
+  on the host. Build the scenario index from the test inputs. Resolve
+  each ID to its reviewed fixture and reject duplicate or missing entries.
+- Keep bootloader binaries out of source control. Record the [boot inputs](boot.md#boot-inputs)
+  with the image builder. Keep the [approved inventory and verifier](image-trust.md#local-research-builds)
+  under separate control from the candidate. Store offline QMP and serial fixtures in
+  `tests/fixtures/`. Keep their expected verdicts independent of `qemu.rs`.
+
+See [research notes](research.md) for the Rust and boot protocol references.

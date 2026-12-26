@@ -1,0 +1,223 @@
+# Architecture
+
+[Overview](../README.md) · [File layout](layout.md) · [Recovery experiment](recovery.md)
+
+**Proposed design.** A plugin is a native executable in its own address space.
+The initial image contains a fixed set of executables. Starting a plugin means
+creating a process with a small set of permissions. There is no kernel module
+loader or runtime download step.
+
+See the [execution model](security-architecture.md) for startup order,
+supervisor limits and the checks required before running a plugin.
+
+## One request through KRS
+
+```text
+Userspace
+  Probe ── resolve "echo" ──► Supervisor ◄── ready ── Echo
+  Probe ─────────────── call / reply ──────────────► Echo
+  Heartbeat ── periodic tick ──► dedicated trace buffer
+────────────────────────── system calls ───────────────────────
+Kernel
+  Address spaces · threads · timer · endpoints · handles
+  Fault delivery to supervisor · test trace collection
+```
+
+1. The kernel validates the boot data, reserves the module pages and starts
+   the supervisor for R1. It gives the supervisor one launch handle per approved
+   template. Each template binds its image, rights ceiling and resource pool.
+2. The supervisor creates an endpoint for Echo. It gives Echo the receive
+   right and a one-use channel to signal readiness. It registers the endpoint
+   only after the current instance signals ready and the kernel accepts
+   publication for that live instance.
+3. Probe asks the supervisor for Echo. The kernel installs a call-only
+   handle in Probe during the lookup reply. The supervisor retains the
+   authority to revoke the endpoint.
+4. Probe calls Echo directly through the kernel. Echo receives a copied
+   message and a one-use reply right. A reply completes the waiting call.
+5. If Echo faults, the kernel stops it, invalidates the instance's endpoint,
+   wakes affected callers and queues a fault record for the supervisor.
+   The [recovery protocol](recovery.md) determines what happens next.
+
+Heartbeat has its own timer wakeups and trace storage. It never performs a
+lookup or calls Echo. It still shares CPU time and kernel resources, so the
+experiment measures scheduling delays as well as continued progress.
+
+## Ownership and failure boundaries
+
+| Owner | Responsibilities | Failure behavior |
+| --- | --- | --- |
+| Boot adapter | Translate Limine data into validated memory ranges and module descriptors | Stop before reporting boot success if required data is invalid |
+| Kernel | Enforce mappings, schedule threads, check rights, bound IPC and report faults | A kernel panic fails the entire run |
+| Supervisor | Choose images, grant rights, publish names, reap children and limit restarts | A supervisor fault fails the run |
+| Echo | Validate a request and return its payload | A fresh instance starts with empty state |
+| Host runner | Launch QEMU, enforce a wall-clock timeout and save evidence | Use the [ordered boot verdicts](boot.md#boot-verdicts). Preserve confirmed failures with partial evidence |
+
+The boot chain, kernel and supervisor are trusted for the first experiment.
+Treat every plugin message, length, handle and userspace address as untrusted.
+The supervisor can withhold service or launch approved roles in the wrong
+order. The kernel must reject an attempt to pair one role's image with
+another role's rights. Supervisor recovery is outside the first experiment.
+
+## Boot memory map
+
+After the [Limine handoff](boot.md#handoff-to-the-kernel), B1 uses only
+`USABLE` ranges for allocation. Keep bootloader-reclaimable
+memory reserved while the boot stack, tables or responses may reference
+it. Retain all other ranges, including unknown types, as reserved. Work
+with half-open physical intervals and checked addition for every end.
+
+| Synthetic input | Required result |
+| --- | --- |
+| Two adjacent usable pages outside occupied ranges | Accept and count each page once |
+| One unaligned reserved range beside a disjoint usable page | Accept and preserve the reservation |
+| Only usable pages are already occupied by the boot image | Reject, with no frame exposed |
+| Two overlapping reserved ranges alongside a valid usable page | Accept and keep the union reserved |
+| Usable or bootloader-reclaimable range overlapping any other entry | Reject before allocating |
+| Unaligned usable or bootloader-reclaimable base or length | Reject |
+| End address overflow, unsorted entries, missing map or no usable pages | Reject |
+
+Validate all entries before exposing any frame. Check the maximum prior end
+when scanning sorted intervals. An intervening short reserved range can
+hide a longer one. For example, reserved `[0, 16384)`, reserved `[4096, 8192)`
+and usable `[8192, 12288)` must fail. See the [protocol notes](research.md#boot-and-observation).
+
+## Rules the kernel must enforce
+
+- **Memory.** Start with one CPU, one thread per process and separate user
+  page tables. Map code read-only and executable, data and stacks writable
+  and non-executable. Reject writable executable mappings. Zero private
+  frames before reuse. Keep kernel pages inaccessible from user mode.
+  The [Rust safety rules](memory-safety.md) apply inside each address space.
+  Validate the hardware boundary even for plugins written in safe Rust.
+- **Scheduling.** Use timer-driven round-robin scheduling. Block callers
+  waiting for a reply and wake them on reply, deadline or endpoint death.
+  A busy plugin must be preemptible.
+- **Authority.** A handle indexes a per-process table. Check the slot,
+  generation, object type and requested rights on every use. Copy rights
+  only through an explicit grant and only as a subset of the sender's
+  transferable rights. Retire slots before generation wraparound.
+- **IPC.** Start with one outstanding call per client and bounded endpoint
+  queues. Capacity counts queued requests. A delivered call holds its own
+  reply slot and no queue slot. Return `Busy` on queue saturation. Copy at
+  most 64 bytes per message.
+  Validate the complete user range with checked arithmetic before copying.
+  Transfer handles separately from message bytes.
+- **Faults.** Reserve space for one terminal fault per live child so a
+  saturated request queue cannot block fault delivery. Tear down outstanding
+  reply rights before recycling identifiers.
+
+The service generation used in traces identifies an instance for observers.
+Only a successful kernel handle check grants access.
+
+## Initial grants
+
+The [manifest](plugin-manifest.md) selects the role at image build time.
+The [syscall ABI](syscall-abi.md) defines how processes use their handles.
+The [threat model](threat-model.md) maps each boundary to a negative test.
+
+| Holder | Authority | How it ends |
+| --- | --- | --- |
+| Supervisor | Launch fixed templates within per-role quotas, wait for events, stop a starting child, reap dead children and delegate call rights | Supervisor failure ends the run |
+| Probe | Call its private lookup endpoint, use a non-transferable Echo call handle and report its own result in R1 tests | Close, endpoint death or process exit |
+| Echo | Receive on its own endpoint, signal readiness once and reply once per accepted call | Use consumes one-shot rights. Death invalidates the endpoint and all derived handles |
+| Heartbeat | Sleep until a timer deadline and emit its own tick | Process exit |
+
+The supervisor may delegate only through the
+[pre-authorized route](security-architecture.md#limit-the-supervisor).
+At R1 the supervisor creates a separate lookup endpoint for Probe. Select
+the permitted service names by the endpoint on which the request arrived.
+Ignore any claimed caller identity in the payload. Only the supervisor can
+grant handles in replies. A full destination table rejects the grant without
+publishing a partial reply or leaking a reference. A new Echo always gets
+a new endpoint, even if the kernel recycles the backing slot.
+
+Separate the authority to delegate from the right being delegated. The
+supervisor holds a restricted source for Echo calls. Only the supervisor
+can ask the kernel to copy its call right to the original lookup caller.
+The kernel derives the caller and route from the live reply right. At the
+instant of installation check the source, destination, published instance
+and requested rights together. An earlier successful lookup check cannot
+authorize a later transfer after death.
+
+## Call lifetime
+
+An accepted call moves from queued to delivered to terminal. Under one
+kernel critical section, the first terminal transition wins, detaches the
+call and invalidates its reply right before waking a live caller. A reply
+is bound to a particular call instance, independent of the request ID in
+the payload. Use a monotonic guest clock inside the critical section. For a
+live caller, `now >= deadline` takes precedence over delivery, a reply or
+endpoint death even if the timer interrupt is pending. Check before each
+transition. Discard any result for a caller that has already exited.
+
+Snapshot request bytes on acceptance. A delivered request may already
+have caused effects. Cancellation prevents a later reply or grant from
+committing. It cannot roll back service work. Remove the call from every
+queue and timer, release the reply slot and destination pin, and publish
+at most one wakeup. Invalidate old rights before reusing storage.
+
+| Forced order | Expected observation |
+| --- | --- |
+| Timeout before receive | Remove the queued call. Echo never receives it. A waiting receiver retains its own deadline |
+| Reply one clock unit before the deadline | Commit once and ignore the subsequent timer |
+| Reply or endpoint death at the exact deadline | Complete once with `TimedOut`. A reply attempt returns `StaleHandle` |
+| Timeout after receive, then late reply | Caller gets `TimedOut` once. Reject the reply even if the caller has started another call |
+| Reply committed, then Echo dies | Preserve the reply. Further calls on the original handle fail |
+| Echo dies before deadline with queued and delivered calls | Complete both with `PeerDied` and reject old handles |
+| Caller exits while queued or after delivery | Cancel the call, discard pending grants and release references without waking the dead caller |
+| Lookup passed policy but Echo dies before grant commit | Install nothing. Reply without a binding or let the lookup time out |
+| Lookup grant commits just before Echo dies | The caller may observe a successful lookup. Its handle is stale before the next call |
+
+Exercise each order with controlled scheduling. After each case, check
+that queue, reply, timer and pinned-frame counts return to baseline. For
+both queued and delivered calls at once, use the [two-client test](roadmap.md#i1).
+Drive caller exit by injecting a process-death transition into the host
+state machine in both states. A single blocked thread cannot call `exit`
+itself. Exercise the pending-grant variant on the host in R1. Run lookup
+races when the supervisor and grant delivery exist.
+
+### A waiter must see the event
+
+A receiver checks an empty endpoint. A request becomes ready before the
+receiver has registered to wait. If the producer sees no waiter and the
+receiver then sleeps, useful work may stall until a timeout. On one CPU,
+a timer can expose the same race. Make the final check, registration and
+decision to block indivisible to competing transitions. A committed wake
+before the switch must prevent sleep. Removing a queue must also resolve
+its waiters. Recheck the condition and deadline on resumption.
+
+For I1-RACE, use a bounded host model with two callers, one endpoint,
+one queue slot, one delivery slot and a single reuse of each identity's
+backing slot. Enumerate legal orders of check, wait registration, switch,
+arrival, timeout, reply and death. Include a pending timer interrupt on
+either side of the protected transition. Advance time explicitly and
+dispatch every runnable participant. For each reachable state check that
+
+- a live waiter with eligible work has a path to run without a second
+  arrival, and no waiter is stranded on a retired queue
+- each accepted call has one owner until it terminates, and each live
+  client sees exactly one completion once its deadline is processed
+- a late wake, timer or reply cannot change the reused slot, grant rights
+  or release a new owner's frames.
+
+First split the protected check and block in the model. Require a failing
+schedule and save the shortest witness for replay. Then check the corrected
+model. Compare the implementation's transitions with those expectations
+once it exists. Record exploration bounds and any unexplored states. A
+bounded model cannot establish unrestricted liveness.
+
+Repeat for the supervisor's [combined wait](syscall-abi.md#acceptance-and-open-decisions)
+at R1 and for any [faster IPC path](performance.md#where-to-spend-the-first-engineering-effort).
+See the [Rust kernel concurrency study](research.md#ipc-and-lifetime).
+
+## Deliberate limits
+
+The initial target is x86_64 under QEMU with Limine boot modules. The kernel
+uses Rust `no_std`. Assembly, page-table operations, interrupt entry and
+user memory access need explicit safety review. Start with static resource
+limits and keep their values in the experiment configuration.
+
+Multiple CPUs, DMA-capable devices, persistent service state, live upgrades,
+Wasm and third-party plugin distribution each introduce additional failure
+modes. Revisit them after the first [acceptance tests](roadmap.md).

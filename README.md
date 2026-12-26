@@ -2,10 +2,94 @@
 
 **Kernel for Resilient Systems**
 
-KRS is a proposed Rust microkernel for running system services as isolated userspace plugins.
+KRS is a proposed Rust microkernel for isolated services and agent workloads.
+An agent should be able to find the first broken rule, reproduce the failure
+and verify a fix without gaining unrestricted access to the system.
 
-The first research question is whether a supervisor can restart a failed plugin while unrelated services keep running. We plan to measure recovery time, lost requests, and the effect on other services.
+**Memory safety is the main reason for Rust.** Keep kernel decisions and
+service logic in safe Rust. Isolate hardware access behind small, reviewed
+interfaces. The [memory safety plan](docs/memory-safety.md) explains the
+historical 70% figure and the checks Rust leaves to the kernel.
 
-## Project status
+**The performance goal is 10× Linux** for isolated agent tasks and
+recovery. Compare complete work against tuned Linux with the same limits
+and protections. The [four tests](docs/performance.md#what-would-be-fast-enough)
+cover fresh workers, warm requests, recovery and sustained throughput.
+The first candidate moves a bounded diagnostic scan to the userspace
+service that already holds the data.
 
-KRS is in the design phase. This repository currently contains documentation only.
+## First research question
+
+**Can one plugin crash and restart while a second service keeps working?**
+
+The first experiment uses three services and a test client. A supervisor
+starts Echo and Heartbeat. The client, Probe, sends a request that triggers
+an Echo crash. The supervisor starts a fresh instance while Heartbeat
+reports its own progress.
+
+> **Design phase** · Documentation only. There is no bootable image, plugin SDK or benchmark result yet.
+
+## What would count as success?
+
+Probe makes a call that Echo accepts before crashing. Probe must get one
+`PeerDied` result, lose access through its old handle and receive a correct
+reply to a **new** request from the replacement. The same Heartbeat process
+must continue running. The [experiment](docs/recovery.md#paired-trial)
+compares control and fault runs, with a [separate test](docs/recovery.md#progress-during-replacement)
+that deliberately lengthens the outage to make progress observable.
+
+The [research review](docs/research.md#decisions-from-the-review) links
+each design choice to a test and explains which conclusions remain open.
+KRS starts with stateless services. Recovering a session or undoing a
+partially completed write requires a separate design.
+
+## Debugging with an agent
+
+The proposed [debugging workflow](docs/agent-debugging.md) keeps the agent
+on the host. A failed test should identify the rule that broke, link to
+the relevant observations and point to the smallest test that can reproduce
+it. See the [late reply example](docs/agent-debugging.md#worked-diagnosis).
+The [diagnosis study](docs/agent-debugging.md#measuring-time-to-a-verified-fix)
+would measure time to a verified repair and count false successes.
+
+## Storage and cloud direction
+
+Use a read-only boot image and private memory in the guest. Keep Btrfs
+where available on the Linux host for disposable workspaces. Keep evidence
+outside the editable tree. Defer a new filesystem until a workload needs
+durable guest state.
+
+Establish the experiment locally first. A future AWS or Google Cloud
+test can run the same harness on Linux. Direct boot on either provider
+requires a separate image, device and security review.
+
+## Start here
+
+| Question | Guide |
+| --- | --- |
+| How could KRS reach 10× Linux, and what would disprove it? | [Performance research plan](docs/performance.md) |
+| Which build is allowed to run with a role's permissions? | [Image trust and verification](docs/image-trust.md) |
+| How do we tell a clean boot from a reset? | [Boot and failure detection](docs/boot.md) |
+| How should KRS boot, isolate services and recover? | [Security architecture and execution model](docs/security-architecture.md) |
+| Which memory bugs should Rust prevent, and what still needs review? | [Memory safety](docs/memory-safety.md) |
+| What runs in the kernel and what runs in userspace? | [Architecture](docs/architecture.md) |
+| What may an agent read, change or run? | [Agent workloads and safe repairs](docs/agent-security.md) |
+| How could we run KRS on AWS or GCP? | [Cloud feasibility](docs/cloud.md) |
+| Does KRS need a filesystem? | [Btrfs and storage recovery](docs/storage.md) |
+| How do processes call the kernel? | [Syscall ABI](docs/syscall-abi.md) |
+| How is a plugin configured? | [Plugin manifest](docs/plugin-manifest.md) |
+| Which failures must we test? | [Threat model](docs/threat-model.md) |
+| Where should each piece of Rust code live? | [Repository layout](docs/layout.md) |
+| What should we build first? | [Roadmap and acceptance tests](docs/roadmap.md) |
+| What counts as a successful restart? | [Recovery experiment](docs/recovery.md) |
+| Which existing systems informed the design? | [Research and trade-offs](docs/research.md) |
+| How do I review a change? | [Contributing](CONTRIBUTING.md) |
+| Where should a coding agent start? | [Agent instructions](AGENTS.md) |
+
+## First milestone
+
+Start with the [memory map fixtures](docs/architecture.md#boot-memory-map)
+on the host. Then boot a single x86_64 CPU in QEMU and print
+`KRS_BOOT_OK` over serial. The [B1 runner](docs/boot.md#host-observation)
+must also confirm guest completion and detect a panic, reset, timeout or
+loss of monitor evidence. No build or guest command exists yet.
