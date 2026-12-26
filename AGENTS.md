@@ -82,12 +82,13 @@ python3 -I kernel/tests/check_elf.py target/x86_64-unknown-none/debug/krs-kernel
 ```
 
 For B1 changes run the [local boot checks](docs/boot.md#local-boot-checks).
+The [paired build](docs/boot.md#reproduce-reviewed-b1-images) uses Bubblewrap.
 Use a trusted `KRS_QEMU_PREFIX` for a private QEMU installation.
 
 ```sh
 python3 -B -m unittest discover -s tools/b1
 for variant in normal panic reset reset-after-marker hang; do
-    python3 -B tools/b1/run.py "$variant" || exit $?
+    python3 -B tools/b1/run.py "$variant" --verify tools/b1/reviewed.json || exit $?
 done
 ```
 

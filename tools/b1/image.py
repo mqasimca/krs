@@ -39,20 +39,24 @@ def snapshot(directory, work):
     return hashes
 
 
-def build(directory, variant):
+def build(directory, variant, review=None):
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         hashes = snapshot(directory, work)
-        return {"sources": hashes, **assemble(directory, variant, work)}
+        if review is None:
+            return {"sources": hashes, **assemble(directory, variant, work)}
+        from verify import reproduce
+        return {"sources": hashes, **reproduce(directory, work, variant, review)}
 
 
-def assemble(directory, variant, work):
+def assemble(directory, variant, work, target=None):
+    target = target or work / "target"
     feature = "guest" if variant == "normal" else "inject-" + variant
-    command = ["cargo", "build", "--frozen", "--release", "--target", TARGET,
+    command = ["cargo", "build", "--frozen", "--profile", "b1", "--target", TARGET,
                "--bin", "krs-kernel", "--features", feature]
     subprocess.run(command, cwd=work, check=True, stdout=sys.stderr,
-                   env=dict(os.environ, CARGO_TARGET_DIR=str(work / "target")))
-    kernel = work / "target" / TARGET / "release/krs-kernel"
+                   env=dict(os.environ, CARGO_TARGET_DIR=str(target)))
+    kernel = target / TARGET / "b1/krs-kernel"
     subprocess.run([sys.executable, "-I", work / "kernel/tests/check_elf.py", kernel],
                    check=True, stdout=sys.stderr)
     disk = directory / "boot.img"
@@ -81,3 +85,8 @@ def assemble(directory, variant, work):
         if actual != path.read_bytes():
             raise ValueError(f"boot disk mismatch: {name}")
     return {"build": command, "sha256": {k: digest(v) for k, v in files.items()} | {"disk": digest(disk)}}
+
+
+if __name__ == "__main__":
+    # Invoked only inside the private build namespace.
+    assemble(Path("/out"), sys.argv[1], ROOT, Path("/tmp/target"))

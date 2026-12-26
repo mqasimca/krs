@@ -12,6 +12,7 @@ import uuid
 
 from image import build, digest, ROOT
 from monitor import observe
+from verify import VerificationError, sealed_disk
 from verdict import classify, EXPECTED
 
 SECONDS = 5
@@ -31,7 +32,7 @@ def save(path, obj):
     tmp.replace(path)
 
 
-def main(variant):
+def main(variant, review=None):
     os.umask(0o077)
     run_id = uuid.uuid4().hex
     directory = Path.home() / ".local/state/krs/runs" / run_id
@@ -58,14 +59,16 @@ def main(variant):
             firmware = Path("/usr/share/qemu")
         inputs["revision"] = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        inputs.update(build(directory, variant))
+        inputs.update(build(directory, variant, review))
         for tool in [qemu, "limine", "rustc", "cargo", "mformat"]:
             inputs[Path(tool).name] = subprocess.check_output(
                 [tool, "--version"], text=True, env=env if tool == qemu else None).splitlines()[0]
         inputs["sha256"].update({p.name: digest(p) for p in
                                   [qemu, firmware / "bios-256k.bin", firmware / "vgabios-stdvga.bin"]})
         save(directory / "inputs.json", inputs)
-        data = observe(directory, [qemu, "-L", firmware, *OPTIONS], SECONDS, env)
+        with sealed_disk(directory / "boot.img", inputs["sha256"]["disk"]) as fd:
+            options = [arg.replace("file=boot.img,", f"file=/proc/self/fd/{fd},") for arg in OPTIONS]
+            data = observe(directory, [qemu, "-L", firmware, *options], SECONDS, env, (fd,))
         serial = directory / "serial.log"
         if not serial.exists():
             data.gap = data.gap or "serial-missing"
@@ -77,7 +80,10 @@ def main(variant):
             with serial.open("rb") as stream:
                 content = stream.read(4096)
         observation, verdict, reason = classify(variant, data, content)
-    except (OSError, subprocess.SubprocessError, ValueError) as error:
+    except VerificationError as error:
+        print(error, file=sys.stderr)
+        observation, verdict, reason = "image-mismatch", "failed", None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
         print(error, file=sys.stderr)
         observation, verdict, reason = "setup-error", "incomplete", "prerequisite-or-build"
     if verdict == "failed":
@@ -101,4 +107,6 @@ def main(variant):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("variant", choices=EXPECTED, nargs="?", default="normal")
-    sys.exit(main(parser.parse_args().variant))
+    parser.add_argument("--verify", type=Path, metavar="PINS", help="require two isolated builds and reviewed hashes")
+    args = parser.parse_args()
+    sys.exit(main(args.variant, args.verify))

@@ -27,7 +27,7 @@ starts Echo and Heartbeat. The client, Probe, sends a request that triggers
 an Echo crash. The supervisor starts a fresh instance while Heartbeat
 reports its own progress.
 
-> **B1 in progress** · KRS boots in QEMU and checks the Limine memory map. There is no plugin SDK or benchmark result yet.
+> **B1 verified locally** · KRS boots in QEMU and checks the Limine memory map. There is no plugin SDK or benchmark result yet.
 
 ## What would count as success?
 

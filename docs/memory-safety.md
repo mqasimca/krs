@@ -50,6 +50,34 @@ caller. If a caller must uphold an unchecked condition, keep that operation
 inside the reviewed boundary. The [Rust Reference](https://doc.rust-lang.org/reference/behavior-considered-undefined.html)
 applies even inside an unsafe block.
 
+## B1 stack review
+
+The [verified guest builds](boot.md#reproduce-reviewed-b1-images) use the
+`b1` profile with fat LTO and one codegen unit. For each variant inspect
+the final executable, including all branches and the panic handler.
+For example, inspect the longest path with GNU binutils.
+
+```sh
+cargo build --frozen --profile b1 --target x86_64-unknown-none --features inject-panic --bin krs-kernel
+objdump -d -Mintel target/x86_64-unknown-none/b1/krs-kernel
+```
+
+For the [recorded ELFs](../tools/b1/reviewed.json), Limine supplies an
+8-byte dummy return address. Entry subtracts `0xc18` (3,096 bytes),
+restoring 16-byte alignment before calls. This includes the fixed map
+buffer. The deepest ordinary call pushes a return address and saves
+`rbx` in `free_pages`, adding 16 bytes for **3,120 bytes** total.
+
+On deliberate panic the preceding calls have returned. The path through
+`panic_default_msg`, `panic`, `panic_fmt` and `rust_begin_unwind` adds
+four 8-byte return addresses and three 8-byte frame pointer saves.
+The maximum is **3,160 bytes** of the default 65,536-byte bootstrap stack.
+There are no indirect calls, recursion, dynamic stack adjustments or
+stack-using inline assembly on these paths. Interrupts remain masked.
+Unexpected processor exceptions before IDT setup invalidate the trial.
+Recheck this manual bound whenever the ELF changes, including after a
+toolchain change. It does not cover debug builds or future U1 stacks.
+
 ## Kernel stack bounds
 
 A safe Rust function can still exhaust a kernel stack. Budget the B1

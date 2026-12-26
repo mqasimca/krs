@@ -9,7 +9,7 @@ Later milestones remain proposed.
 | ID | Status | Deliverable | Evidence required to close |
 | --- | --- | --- | --- |
 | D0 | In review | Design and experimental scope | Review isolation, build authority, ownership, recovery and the proposed Linux comparison |
-| B1 | In progress | Repeatable boot | Serial transcript and negative boot tests |
+| B1 | Verified locally | Repeatable boot | Serial transcript and negative boot tests |
 | U1 | Planned | Isolated user processes | A faulting Probe and a continuing Heartbeat |
 | I1 | Planned | Bounded communication | Echo round trip and rejected invalid operations |
 | R1 | Planned | Supervised restart | Matched control and fault traces |
@@ -44,9 +44,9 @@ Verify the [selected image](image-trust.md#local-research-builds) independently
 and record which artifacts reproduce on a second clean build.
 
 **Boot and observe.** The [local runner](boot.md#local-boot-checks)
-exercises all five variants. Before closing B1, review the bootstrap stack
-bound, verify the selected image independently and repeat the clean build
-in an isolated environment. Track these separately from a local boot pass.
+exercises all five variants. The [isolated rebuilds](boot.md#reproduce-reviewed-b1-images)
+matched the reviewed disk and ELF hashes for each variant. The
+[stack bound](memory-safety.md#b1-stack-review) applies only to those ELFs.
 
 Use the [boot contract](boot.md) for launch, completion and classification.
 Require one marker, the expected guest exit and uninterrupted monitor
@@ -134,8 +134,6 @@ including an interrupted record, overflow and a reset before export.
 
 ## Questions to resolve before expanding scope
 
-- **During B1** — Can a second isolated builder reproduce the
-  [local boot profile](boot.md#local-boot-checks) and its results?
 - **Before U1** — Select the user link profile, entry state, memory ranges
   and guest clock source. Validate time independently of scheduler ticks.
 - **Before R1** — Freeze the management calls, launch record format,

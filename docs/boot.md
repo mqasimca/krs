@@ -45,7 +45,7 @@ python3 -B -m unittest discover -s tools/b1
 python3 -B tools/b1/run.py normal
 ```
 
-The [runner](../tools/b1/run.py) builds a release ELF from a fresh
+The [runner](../tools/b1/run.py) builds a `b1` profile ELF from a fresh
 source snapshot with frozen Cargo inputs, checks its segments and request
 bytes, then creates a 16 MiB FAT16 disk with a BIOS loader. It reads back
 the kernel, configuration and loader before launch. The VM uses a disk
@@ -68,8 +68,36 @@ and 2 for incomplete evidence. Each attempt writes a new directory under
 capture, hashes and final summary when available. Retaining each image
 costs up to 16 MiB plus logs. The local builder and evaluator share the
 operator's account. Read-only files protect against accidental edits.
-Independent verification, isolated builds and evidence sealing in the
-[image trust plan](image-trust.md) remain open.
+
+## Reproduce reviewed B1 images
+
+On the tested Linux profile with Bubblewrap, user namespaces and the
+merged `/usr/lib` layout, run the paired check from the repository root.
+
+```sh
+python3 -B tools/b1/run.py normal --verify tools/b1/reviewed.json
+```
+
+Each invocation starts two isolated builds from one read-only snapshot.
+Each gets a fresh private target, home and temporary directory, a private
+network namespace and read-only toolchain and system files. The host
+[verifier](../tools/b1/verify.py) compares both complete disk hashes
+against the selected variant before extracting the packaged ELF. It
+checks that ELF against the [reviewed hashes](../tools/b1/reviewed.json)
+and records both results in `verification.json`. A mismatch stops launch.
+QEMU opens a sealed memory file whose bytes were checked after sealing.
+
+The five local fixtures reproduced across both builds. Selecting the
+panic hashes for a normal image failed before launch. The linked
+[stack review](memory-safety.md#b1-stack-review) covers these exact ELFs.
+For a changed binary, review the linked code and image contents before
+changing the expected hashes. An ordinary run without `--verify` can
+exercise a new candidate but supplies no independent hash comparison.
+
+This local check assumes a trusted evaluator and pin file. Both are
+versioned here. For untrusted changes keep them outside the candidate's
+control. It does not implement release authorization, independent host
+administration or evidence sealing from the [image trust plan](image-trust.md).
 
 ## Handoff to the kernel
 

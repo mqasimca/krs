@@ -1,0 +1,27 @@
+{
+  "normal": {
+    "stack_bytes": 3120,
+    "kernel.elf": "bdc11dee3b846ff064543f72e7ba93b94dce0bed2223ad95dcd3ad010da133bc",
+    "disk": "e35a5a5da75f520c78a99ca242bde5ddb29f2575210c65f73874f901cc4c6529"
+  },
+  "panic": {
+    "stack_bytes": 3160,
+    "kernel.elf": "8167a5549f39088301cf19a898df1e2602b70ede1ef59b24d501f6aff879a660",
+    "disk": "5077efc44ebd2c77a7e9b3264ed026f50451230e86ef5e0bc3933466b71c5066"
+  },
+  "reset": {
+    "stack_bytes": 3120,
+    "kernel.elf": "7b908f6d16f73a3f7fea1a6fe4c42717fe70a3e1fb414565075e9564c70074fa",
+    "disk": "7c7cdccf55e4260e468cc6c4b4a4350f552a8fdca595f90e86b1dd4b2a7f0cfd"
+  },
+  "reset-after-marker": {
+    "stack_bytes": 3120,
+    "kernel.elf": "d7461198160949e42c5337ebc3d1eaa4cf5d13e898cfca383e4ef94baebeba92",
+    "disk": "a417e637dc47a50c6c6719bbac3048fd320e9f88f87a9403de6f06bde9870ec0"
+  },
+  "hang": {
+    "stack_bytes": 3120,
+    "kernel.elf": "e0fcde24b114b7f5f2508231b2d63b3f0f9e29e8cd8f5ce12db127bbe783472d",
+    "disk": "cf083d969ab3a66c4e86e59376586509a0630efcdc13abfb724bdffce1d0b5f3"
+  }
+}

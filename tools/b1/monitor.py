@@ -62,7 +62,7 @@ def negotiate(channel, log, data, remaining):
                 data.gap = None
 
 
-def observe(directory, command, seconds, env):
+def observe(directory, command, seconds, env, pass_fds=()):
     data = Capture(gap="qmp-greeting-missing")
     deadline = time.monotonic() + seconds
 
@@ -76,7 +76,7 @@ def observe(directory, command, seconds, env):
             (directory / "qemu.log").open("xb") as diagnostics:
         listener.bind(str(directory / "qmp.sock"))
         listener.listen(1)
-        proc = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen(command, cwd=directory, env=env, pass_fds=pass_fds, stdin=subprocess.DEVNULL,
                                 stdout=diagnostics, stderr=subprocess.STDOUT)
         try:
             listener.settimeout(remaining())
