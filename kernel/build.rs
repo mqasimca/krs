@@ -14,15 +14,25 @@ fn build_users() {
     use std::{env, process::Command};
     println!("cargo::rerun-if-changed=src/user");
     let out = env::var("OUT_DIR").unwrap();
-    let variants: Vec<_> = ["KERNEL", "FOREIGN", "READONLY", "SPIN"]
-        .into_iter()
-        .filter(|name| env::var_os(format!("CARGO_FEATURE_U1_{name}")).is_some())
-        .collect();
+    let variants: Vec<_> = [
+        "KERNEL",
+        "FOREIGN",
+        "READONLY",
+        "SPIN",
+        "VECTOR",
+        "PORT",
+        "UNKNOWN",
+        "DOWNGRADE",
+    ]
+    .into_iter()
+    .filter(|name| env::var_os(format!("CARGO_FEATURE_U1_{name}")).is_some())
+    .collect();
     assert!(variants.len() <= 1, "select one U1 stimulus");
     for name in ["heartbeat", "probe"] {
         let obj = format!("{out}/{name}.o");
         let mut assembler = Command::new("as");
-        if let Some(variant) = variants.first() {
+        if name == "probe" {
+            let variant = variants.first().copied().unwrap_or("KERNEL");
             assembler.args(["--defsym", &format!("{variant}=1")]);
         }
         assert!(

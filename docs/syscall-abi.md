@@ -5,8 +5,10 @@
 **Draft v1 for x86_64.** These are proposed assignments for the first
 experiment. The [Ring 3 fixtures](architecture.md#ring-3-fixtures) implement only
 `tick` at vector `0x80`. They have no initial handles or timestamps.
-An unknown operation or invalid frame fails this guest. Build the kernel
-and runtime together.
+An unimplemented operation returns `UnknownOp` (1) and clears both
+result registers. The caller resumes without a scheduling change or new
+authority. An invalid frame still fails this guest. Build the kernel and
+runtime together.
 Keep numbers in `crates/abi` and raw entry code in the architecture adapter
 and `crates/runtime`. Service message formats belong in `crates/protocol`.
 
@@ -141,8 +143,9 @@ rights is a syscall error. Specify the service encoding in `protocol`.
 
 ## Acceptance and open decisions
 
-U1 must test register preservation, unknown operations, clock monotonicity
-and invalid return contexts. I1 must test exact lengths 0, 64 and 65, a
+The `u1-unknown` guest passes an all-ones operation number and checks
+all six argument registers on return. U1 still needs guest checks for
+clock monotonicity and invalid return contexts. I1 must test exact lengths 0, 64 and 65, a
 cross-page rejection and the I1 [race cases](architecture.md#call-lifetime).
 Exercise lookup and delegation once R1 adds the supervisor.
 Before U1, settle process entry, memory ranges and initial handle delivery.

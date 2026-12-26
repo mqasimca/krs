@@ -31,22 +31,42 @@
   },
   "u1-kernel": {
     "stack_bytes": 4096,
-    "kernel.elf": "1e3003c3c37b9f4160de2be1024bc5097219efbd8a031f911eafce184e05a91c",
-    "disk": "b1a0217afbdd1ab4874128da1cbdd83202b4d8bcc48204860924e873bde32d42"
+    "kernel.elf": "a31824ea35eaa3ece968f96dcf817b637f2d174680c621e574859a97fe66f814",
+    "disk": "bf8f378576c7943ff94f81f0a004698a4fe55f960b54e47f2db46ceb72952aa0"
   },
   "u1-foreign": {
     "stack_bytes": 4096,
-    "kernel.elf": "03b9c3c8227bf2ba10896fe94690c9e7b1060489591a826b5564bf3ef50b33b8",
-    "disk": "ca26a3292b74fa478cb1cf38abe8ed7bdc91422d07b4cbd2a380ea85f1d0aeca"
+    "kernel.elf": "03a42025304d8e0eb99bc58f8b7ba894086de2244a42407e2bf58c9b39b08402",
+    "disk": "4403eadb3429bd086bb199582a59675623c25f4f3b7048acb1e9b19d8064e902"
   },
   "u1-readonly": {
     "stack_bytes": 4096,
-    "kernel.elf": "fc4dbfa8ca05e21d36472d3868ff896c20fc6891f33215fd0c586074109c1687",
-    "disk": "1be0ad598ef6343f3521c333e0fd0eae8449e26ab5d8b72442b942f341d63926"
+    "kernel.elf": "e776472c9b764d50effe379127dbc9ea7f49c1a4753c46adfd572e170e2a524e",
+    "disk": "3fe775b64b749f3b9e9fca18e1c9e8cc7ad310e9b2f492f94e88aa113f7605d6"
   },
   "u1-spin": {
     "stack_bytes": 4096,
-    "kernel.elf": "8bb5200a8017e263119f107cba04251e459beb8b5e905754d73ae225127e2b37",
-    "disk": "8908a71c8b39c8e5658a2ea6268115af51263c94ac59bea2ec22272bc8e24596"
+    "kernel.elf": "3249c086ca24021d2a75ff4662b1a9297d5ddee18e71a4a713beac4aa159c6f9",
+    "disk": "55c6a14d18550b1e33a86401f83b10ee3770d9d63721a1b3c4d96fa7a0cc6972"
+  },
+  "u1-vector": {
+    "stack_bytes": 4096,
+    "kernel.elf": "7ebd2d0e5381049556b90e1812dd37826af41fdc50bd1ac2e78e5cc3fd6fae2b",
+    "disk": "41b265486d2b62a21047f7d8f767a21a32be68f9614f67a72752a3d8efcf2f14"
+  },
+  "u1-port": {
+    "stack_bytes": 4096,
+    "kernel.elf": "4f68cbd5001cd1d4c231dc0e5ef2dcf594e3d2546aec232083b48b3ab3a9305a",
+    "disk": "12248a2985503b2d9c7f54f231099a5298b27934cd759707b012200fa700a95b"
+  },
+  "u1-unknown": {
+    "stack_bytes": 4096,
+    "kernel.elf": "7ced1080fd225e8aeebe46cbd4ff4f8008fc5690f2a2f77ba05a6f440bf6baca",
+    "disk": "dd2bb83e187913578a1ef8514aaf88e5562b2c3c029b1a48500f912d64af5093"
+  },
+  "u1-downgrade": {
+    "stack_bytes": 4096,
+    "kernel.elf": "b94a0b4913a3b2cda54306359b06c2857ba5692090c0c8e0e00a1747cac3cdca",
+    "disk": "695f627b7c0bc562844d2fa281980b3eea5a336813b37d64cd8f4e3648b03496"
   }
 }

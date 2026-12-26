@@ -80,7 +80,7 @@ fn bind_each_event_to_vector_owner_and_error() {
     let gate = Trap { vector: 128, ..t };
     assert_eq!(event(Heartbeat, gate, 0, 3), Event::Tick);
     assert_eq!(event(Probe, gate, 0, 3), Event::Denied);
-    assert_eq!(event(Heartbeat, gate, 0, 1), Event::Fatal);
+    assert_eq!(event(Heartbeat, gate, 0, 1), Event::Unknown);
     assert_eq!(event(Probe, Trap { vector: 32, ..t }, 0, 0), Event::Timer);
 }
 
@@ -120,6 +120,72 @@ fn timer_can_capture_rf_but_a_return_cannot_restore_it() {
             0,
             3
         ),
+        Event::Fatal
+    );
+}
+
+#[test]
+fn restricted_instructions_require_precise_probe_faults() {
+    use krs_kernel::process::entry::Phase;
+    for (vector, expected) in [(7, Event::VectorBlocked), (13, Event::PortBlocked)] {
+        let t = Trap {
+            vector,
+            flags: 0x10202,
+            ..Trap::initial(0x400200)
+        };
+        assert_eq!(event(Probe, t, 0, 0), expected);
+        assert_eq!(Phase::Denied.advance(expected, 0), Some(Phase::Resumed));
+        assert_eq!(Phase::Running.advance(expected, 0), None);
+        for bad in [
+            Trap { error: 1, ..t },
+            Trap { rip: 0x400201, ..t },
+            Trap { cs: 8, ..t },
+        ] {
+            assert_eq!(event(Probe, bad, 0, 0), Event::Fatal);
+        }
+        assert_eq!(event(Heartbeat, t, 0, 0), Event::Fatal);
+    }
+}
+
+#[test]
+fn unknown_call_returns_error_without_advancing_or_granting_a_tick() {
+    use krs_kernel::process::entry::Phase;
+    let t = Trap {
+        vector: 128,
+        ..Trap::initial(0x400200)
+    };
+    for owner in [Probe, Heartbeat] {
+        assert_eq!(event(owner, t, 0, u64::MAX), Event::Unknown);
+        assert_eq!(
+            event(owner, Trap { error: 1, ..t }, 0, u64::MAX),
+            Event::Fatal
+        );
+    }
+    assert_eq!(
+        Phase::Denied.advance(Event::Unknown, 5),
+        Some(Phase::Denied)
+    );
+    assert_eq!(Phase::Complete.advance(Event::Unknown, 5), None);
+    assert_eq!(Event::Unknown.status(), 1);
+    assert_eq!(Event::Denied.status(), 4);
+    assert_eq!(Event::Tick.status(), 0);
+}
+
+#[test]
+fn downgrade_requires_a_protection_write_to_the_scratch_page() {
+    use krs_kernel::process::entry::Phase;
+    let t = Trap {
+        vector: 14,
+        error: 7,
+        ..Trap::initial(0x400200)
+    };
+    assert_eq!(event(Probe, t, 0x800000, 0), Event::DowngradedWrite);
+    assert_eq!(
+        Phase::Denied.advance(Event::DowngradedWrite, 0),
+        Some(Phase::Resumed)
+    );
+    assert_eq!(
+        event(Probe, Trap { error: 6, ..t }, 0x800000, 0),
         Event::Fatal
     );
 }

@@ -8,6 +8,8 @@ use krs_kernel::memory::frames::Space::Heartbeat;
 global_asm!(include_str!("entry.S"),dispatch=sym dispatch::handle);
 
 unsafe extern "C" {
+    fn user_nm();
+    fn user_gp();
     fn user_pf();
     fn user_gate();
     fn user_timer();
@@ -80,6 +82,8 @@ pub(super) unsafe fn enter(roots: [u64; 2], cr0: u64) -> ! {
         IDT = [gate(user_fatal, 3, 0); 256];
         IDT[8] = gate(user_fatal, 1, 0);
         IDT[2] = gate(user_fatal, 2, 0);
+        IDT[7] = gate(user_nm, 0, 0);
+        IDT[13] = gate(user_gp, 0, 0);
         IDT[14] = gate(user_pf, 0, 0);
         IDT[32] = gate(user_timer, 0, 0);
         IDT[128] = gate(user_gate, 0, 3);
@@ -89,7 +93,11 @@ pub(super) unsafe fn enter(roots: [u64; 2], cr0: u64) -> ! {
     // TSS and continuation are mapped across the non-returning CR3 switch.
     unsafe {
         asm!(
-            "cli","mov al, 255","out 0x21, al","out 0xa1, al",
+            "cli",
+            // qemu64 supports SSE2. Enable the SSE instruction set while
+            // keeping CR0.TS set at user entry so PXOR must raise #NM.
+            "mov rax, cr4", "or rax, 512", "mov cr4, rax",
+            "mov al, 255","out 0x21, al","out 0xa1, al",
             "lgdt [{gdt}]","push 8","lea rax, [rip + 2f]","push rax","retfq","2:",
             "mov ax, 16","mov ss, ax","mov ds, ax","mov es, ax",
             "xor eax,eax","mov fs, ax","mov gs, ax",

@@ -135,7 +135,7 @@ Each boot must show two Heartbeat ticks separated by the expected Probe
 fault or timer interrupt. The kernel then reports boot success and exits.
 
 ```sh
-for variant in u1-kernel u1-foreign u1-readonly u1-spin; do
+for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade; do
     python3 -B tools/b1/run.py "$variant" --verify tools/b1/reviewed.json || exit $?
 done
 ```

@@ -94,22 +94,23 @@ user transition is permitted here. Repeat the disassembly review with
 
 ## Ring 3 stack review
 
-For the four [pinned guests](../tools/b1/reviewed.json), the bootstrap
+For the eight Ring 3 [pinned guests](../tools/b1/reviewed.json), the bootstrap
 bound is **4,096 bytes**. In the linked `b1` disassembly the entry word,
 six pushes and `0xd48` reservation use 3,456 bytes. The remaining 640
 bytes cover the longest call chains. Each additional frame uses at most
-104 bytes plus its return word. At most five nest, including the path
+120 bytes plus its return word. At most five nest, including the path
 through `finish_users`, `leaf`, bounds panic, panic formatting and the
 panic handler. Indirect calls resolve through slots at kernel offsets
-`0x4130` and `0x4150` to stackless `memset` and `memcpy`. The descriptor
+`0x4140` and `0x4160` to stackless `memset` and `memcpy`. Spin and
+downgrade use `0x5140` and `0x5160` for those functions. The descriptor
 setup uses two temporary pushes for the far return within its 40 bytes.
 
 Each task has a 16 KiB kernel stack with a 4 KiB guard. From aligned
 RSP0 the hardware frame, normalized error and vector and 15 saved
 registers occupy 176 bytes. Dispatch uses another 8-byte return address
-and 8-byte push. Its terminal failure call adds 8 bytes. Allow another
+and 24 bytes of saved state. Its terminal failure call adds 8 bytes. Allow another
 128 bytes for alignment and a terminal kernel fault. Interrupt gates
-keep IF clear until `iretq`. Double fault, NMI and other fatal gates
+keep IF clear until `iretq`. Double fault, NMI and default fatal gates
 use three separate guarded 16 KiB IST stacks. Each accepts one terminal
 entry of at most 48 bytes and exits in assembly without a Rust call.
 No nested recovery is supported. These bounds apply to this single-CPU

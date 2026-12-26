@@ -230,3 +230,18 @@ fn reject_bad_kernel_subtrees_and_missing_text() {
         assert_eq!(vm.finish_users(0x300000), Err(Unmapped));
     }
 }
+
+#[test]
+fn downgrade_requires_a_written_private_nx_page() {
+    use krs_kernel::memory::paging::downgrade;
+    let mut ram = Box::new([[0; 512]; 10]);
+    let mut vm = Region::select(&[usable(10)], &[]).unwrap().attach(&mut ram);
+    assert_eq!(vm.probe_table(), Err(Unmapped));
+    vm.map_zeroed(Probe, 0x800000, ReadWrite).unwrap();
+    assert_eq!(vm.probe_table(), Ok(BASE + 3 * PAGE));
+    let dirty = (1u64 << 63) | 0x104067;
+    assert_eq!(downgrade(dirty), Some(dirty - 2));
+    for bit in [0, 1, 2, 5, 6, 63] {
+        assert_eq!(downgrade(dirty ^ (1 << bit)), None);
+    }
+}

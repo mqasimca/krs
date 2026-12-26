@@ -60,7 +60,7 @@ assertions. Always check the recorded event before assigning blame.
 | B1-BOOT | QMP reason, boot marker count and guest exit | `tools/b1/monitor.py`, `tools/b1/verdict.py` then `main.rs` |
 | U1-LOAD | ELF header, segment bounds, entry and page overlap | `process/image.rs` and `kernel/tests/user_image.rs` |
 | U1-MEM | Frame owner and effective page permissions | `memory/frames.rs`, `memory/paging.rs`, `arch/x86_64/paging.rs` and `arch/x86_64/users.rs` |
-| U1-PAGING | Frame aliases, invalidation and access after reuse | `arch/x86_64/paging.rs` and `memory/paging.rs` |
+| U1-PAGING | Frame aliases, invalidation and access after reuse | `arch/x86_64/users/dispatch.rs`, `arch/x86_64/paging.rs` and `memory/paging.rs` |
 | U1-STATE, U1-ABI | Entry registers, stack owner, saved privilege, trap, return state and clock samples | `arch/x86_64/users/traps.rs`, `arch/x86_64/users/entry.S` and `process/entry.rs` |
 | U1-CPU, U1-TRACE | Wakeup versus authenticated tick | `arch/x86_64/users/dispatch.rs` and `process/entry.rs` |
 | I1-COPY | First rejected page and whether any bytes changed | `arch/x86_64/syscall.rs` and `ipc.rs` |

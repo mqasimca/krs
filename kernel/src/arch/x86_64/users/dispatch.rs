@@ -1,9 +1,9 @@
 //! Interrupt gates mask IF through selection and the final iretq.
-use super::{APIC, top, traps};
+use super::{APIC, EDIT, top, traps};
 use crate::serial;
 use krs_kernel::{
     memory::frames::Space::{self, Heartbeat, Probe},
-    process::entry::{Event, Phase, Trap, event},
+    process::entry::{Event, Phase, SCRATCH, Trap, event},
 };
 
 pub(super) static mut ROOTS: [u64; 2] = [0; 2];
@@ -90,7 +90,42 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
             }
             Probe
         }
-        Event::Denied => Probe,
+        Event::Denied => {
+            if cfg!(feature = "u1-downgrade") {
+                // SAFETY: Probe owns the active CR3 and IF is clear. EDIT
+                // maps its private PT. SCRATCH is entry zero. No other CPU
+                // or thread can touch it before the local invalidation.
+                unsafe {
+                    const _: () = assert!(SCRATCH.is_multiple_of(2 * 1024 * 1024));
+                    let slot = EDIT as *mut u64;
+                    let Some(entry) = krs_kernel::memory::paging::downgrade(slot.read_volatile())
+                    else {
+                        fail()
+                    };
+                    slot.write_volatile(entry);
+                    core::arch::asm!("invlpg [{}]",in(reg) SCRATCH,options(nostack,preserves_flags));
+                }
+            }
+            Probe
+        }
+        Event::Unknown => {
+            if owner == Probe {
+                serial::emit(b"KRS_PROBE_UNKNOWN_OP\n");
+            }
+            owner
+        }
+        Event::VectorBlocked => {
+            serial::emit(b"KRS_PROBE_VECTOR_NM\n");
+            Heartbeat
+        }
+        Event::PortBlocked => {
+            serial::emit(b"KRS_PROBE_PORT_GP\n");
+            Heartbeat
+        }
+        Event::DowngradedWrite if cfg!(feature = "u1-downgrade") => {
+            serial::emit(b"KRS_PROBE_DOWNGRADE_PF\n");
+            Heartbeat
+        }
         Event::KernelRead => {
             serial::emit(b"KRS_PROBE_KERNEL_READ_PF\n");
             Heartbeat
@@ -110,7 +145,7 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
         }
         _ => fail(),
     };
-    saved.regs[0] = if observed == Event::Denied { 4 } else { 0 };
+    saved.regs[0] = observed.status();
     saved.regs[2] = 0;
     saved.regs[10] = 0;
     let stack = frame(target);

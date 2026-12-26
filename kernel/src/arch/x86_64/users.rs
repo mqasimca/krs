@@ -10,7 +10,7 @@ use krs_kernel::{
         paging::Access::ReadWrite,
     },
     process::{
-        entry::{FOREIGN, KERNEL, TEXT, Trap},
+        entry::{FOREIGN, KERNEL, SCRATCH, TEXT, Trap},
         image::fixed_text,
     },
 };
@@ -21,6 +21,7 @@ mod dispatch;
 mod traps;
 
 const PAGE: u64 = 4096;
+const EDIT: u64 = KERNEL + 510 * PAGE;
 const APIC: u64 = KERNEL + 511 * PAGE;
 const NX: u64 = 1 << 63;
 
@@ -50,7 +51,7 @@ unsafe fn kernel_tables(physical: u64, entries: &[Entry]) -> Option<u64> {
     let ro = (&raw const __ro_start) as u64;
     let rw = (&raw const __rw_start) as u64;
     let end = ((&raw const __kernel_end) as u64).next_multiple_of(PAGE);
-    if end > APIC
+    if end > EDIT
         || !physical.is_multiple_of(PAGE)
         || physical >= 1 << 32
         || !entries.iter().any(|e| {
@@ -135,6 +136,15 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
         }
     }
     vm.map_zeroed(Heartbeat, FOREIGN, ReadWrite).ok()?;
+    if cfg!(feature = "u1-downgrade") {
+        vm.map_zeroed(Probe, SCRATCH, ReadWrite).ok()?;
+        let table = vm.probe_table().ok()?;
+        // SAFETY: Still inactive, slot 510 is reserved outside the kernel
+        // image. Only this supervisor NX alias maps the private leaf table.
+        unsafe {
+            TABLES.0[2][510] = table | NX | 3;
+        }
+    }
     let roots = vm.finish_users(pdpt).ok()?;
     // SAFETY: Both roots now map all kernel code, descriptors and stacks
     // identically. No loader memory or HHDM pointer survives the switch.

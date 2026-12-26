@@ -1,5 +1,13 @@
 .section .text
 .global user_pf, user_gate, user_timer, user_fatal, user_restore
+.global user_nm, user_gp
+user_nm:
+    push 0
+    push 7
+    jmp save
+user_gp:
+    push 13
+    jmp save
 user_pf:
     push 14
     jmp save
@@ -32,6 +40,10 @@ save:
     mov rdi, rsp
     call {dispatch}
     mov rsp, rax
+    // Same-task returns rely on the explicit INVLPG for permission changes.
+    mov rcx, cr3
+    cmp rcx, rdx
+    je user_restore
     mov cr3, rdx
 user_restore:
     mov ax, 0x1b

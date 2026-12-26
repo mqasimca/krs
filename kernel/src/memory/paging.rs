@@ -161,3 +161,20 @@ impl<const N: usize> Memory<'_, N> {
         Ok(roots)
     }
 }
+
+impl<const N: usize> Memory<'_, N> {
+    /// Physical address for the supervisor's single-page editing window.
+    pub fn probe_table(&self) -> Result<u64, Error> {
+        let (table, _) = self.leaf(Space::Probe, crate::process::entry::SCRATCH)?;
+        Ok(self.address(table))
+    }
+}
+
+/// Require hardware evidence of a prior write to the private NX mapping.
+/// The single-CPU adapter must invalidate this address before returning.
+pub fn downgrade(entry: u64) -> Option<u64> {
+    const ACCESSED: u64 = 1 << 5;
+    const DIRTY: u64 = 1 << 6;
+    const REQUIRED: u64 = PRESENT | USER | WRITE | NX | ACCESSED | DIRTY;
+    (entry & REQUIRED == REQUIRED).then_some(entry & !WRITE)
+}

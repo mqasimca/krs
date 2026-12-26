@@ -140,7 +140,9 @@ counter of one. The [dispatcher](../kernel/src/arch/x86_64/users/dispatch.rs)
 identifies the caller by CR3 and exact kernel stack frame. Only Heartbeat
 can emit ticks. In each fault run Probe first tries the same call and
 must receive status 4. The [state machine](../kernel/src/process/entry.rs)
-requires that denial before accepting a user page fault.
+requires that denial before accepting a user fault. Before the call,
+Probe checks that all general registers except its stack pointer start
+at zero.
 
 | Guest | Required evidence between the two ticks |
 | --- | --- |
@@ -148,14 +150,28 @@ requires that denial before accepting a user page fault.
 | `u1-foreign` | Probe reads `0x600000`, page fault code 4 |
 | `u1-readonly` | Probe writes its RX text at `0x400000`, page fault code 7 |
 | `u1-spin` | A one-shot local APIC interrupt catches Probe with a nonzero loop counter and no syscall |
+| `u1-vector` | SSE2 `pxor` with CR0.TS set raises device-not-available at `0x400200` |
+| `u1-port` | Reading port `0x80` raises general protection with error zero at `0x400200` |
+| `u1-unknown` | Probe verifies status 1, zero results and six preserved arguments before the kernel read fault |
+| `u1-downgrade` | A second write to `0x800000` after revocation raises page fault code 7 |
 
-The kernel checks the vector, saved privilege and fault address before
-reporting a fault. It stops scheduling Probe and keeps its frames until
+The downgrade fixture gives Probe one private RW/NX scratch page.
+After Probe writes 42, the denied tick provides a kernel entry point.
+Through a supervisor-only NX mapping of the leaf table the kernel
+requires the accessed and dirty bits, clears write permission and
+executes `invlpg` on the sole CPU. Same-task returns keep CR3 unchanged.
+Probe must still read 42 before attempting to write 43. In a temporary
+QEMU build omitting invalidation, the write succeeded and reached the
+failure instruction at `0x400208`. The runner rejected that attempt.
+
+The kernel checks the vector, saved privilege and error code along with
+the page address or restricted instruction site before reporting a fault.
+It stops scheduling Probe and keeps its frames until
 shutdown. The original Heartbeat frame resumes, checks the return values,
 saved register, stack and private word, then increments its counter.
 The runner requires the exact ordered markers, QMP shutdown and exit 33.
 An unexpected trap fails the guest. This fixed sequence leaves general
-scheduling, live permission changes, teardown and the remaining
+scheduling, teardown and the remaining
 [privilege tests](security-architecture.md#before-user-entry) open.
 
 ## Rules the kernel must enforce

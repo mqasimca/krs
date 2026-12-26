@@ -5,7 +5,8 @@
 This table owns milestone status. Each row depends on the previous row.
 The B1 kernel boots under the [local QEMU profile](boot.md#local-boot-checks).
 U1 runs two fixed user executables in QEMU. The [Ring 3 fixtures](architecture.md#ring-3-fixtures)
-check three page faults and timer preemption in separate boots.
+check page faults, timer preemption, restricted instructions, port I/O,
+unknown operations and live permission changes in separate boots.
 
 | ID | Status | Deliverable | Evidence required to close |
 | --- | --- | --- | --- |
@@ -66,8 +67,10 @@ The [memory probe](architecture.md#private-frame-and-page-table-probe)
 covers frame separation, zeroing and remapping under real CR3 switches.
 The [host fixtures](../kernel/tests/address_spaces.rs) inspect table bytes,
 rejection and reclamation. U1-MEM now includes a user-mode foreign read.
-U1-PAGING still needs a cached writable translation followed by a live
-downgrade. The current read-only test seals text before first use.
+U1-PAGING tests a live downgrade separately from sealed text. U1-STATE
+checks clean general registers, vector traps and denied port reads.
+U1-ABI checks an unknown operation and preserved arguments in QEMU.
+Clock monotonicity and an invalid return frame in a guest remain open.
 
 **Cross the privilege boundary.** Use a fixed kernel launch list for Probe
 and Heartbeat until R1. The [ABI draft](syscall-abi.md) describes the

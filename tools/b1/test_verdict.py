@@ -3,6 +3,15 @@ from verdict import classify, Capture
 
 
 class Boot(unittest.TestCase):
+    def test_new_user_cases_require_their_own_evidence(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
+        for variant, middle in [("u1-vector", b"VECTOR_NM"), ("u1-port", b"PORT_GP"),
+                                ("u1-unknown", b"UNKNOWN_OP\nKRS_PROBE_KERNEL_READ_PF"),
+                                ("u1-downgrade", b"DOWNGRADE_PF")]:
+            serial = b"KRS_HEARTBEAT_1\nKRS_PROBE_" + middle + b"\nKRS_HEARTBEAT_2\nKRS_BOOT_OK\n"
+            self.assertEqual(classify(variant, data, serial)[1], "passed")
+            self.assertEqual(classify(variant, data, serial.replace(middle, b"KERNEL_READ_PF"))[1], "failed")
+
     def test_normal_and_conflicts(self):
         data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
         ok = b"KRS_BOOT_OK\n"
