@@ -52,7 +52,7 @@ def build(directory, variant, review=None):
 def assemble(directory, variant, work, target=None):
     target = target or work / "target"
     feature = "guest" if variant == "normal" else "inject-" + variant
-    if variant.startswith(("u1-", "i1-")):
+    if variant.startswith(("u1-", "i1-", "r1-")):
         feature = variant
     command = ["cargo", "build", "--frozen", "--profile", "b1", "--target", TARGET,
                "--bin", "krs-kernel", "--features", feature]

@@ -28,9 +28,12 @@ mod time;
 #[cfg(feature = "i1-echo")]
 #[path = "users/ipc.rs"]
 mod ipc;
+#[cfg(feature = "r1-restart")]
+#[path = "users/restart.rs"]
+mod restart;
 const TWO: bool = cfg!(any(feature = "i1-queue", feature = "i1-death"));
 const TIMED: bool = cfg!(any(feature = "i1-rxtime", feature = "i1-timeout"));
-const FRAMES: usize = if TWO {
+const FRAMES: usize = if TWO || cfg!(feature = "r1-restart") {
     112
 } else if cfg!(feature = "i1-echo") {
     96
@@ -134,6 +137,9 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
     let echo = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/echo.elf"))).ok()?;
     #[cfg(any(feature = "i1-queue", feature = "i1-death"))]
     let second = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/probe.elf"))).ok()?;
+    #[cfg(feature = "r1-restart")]
+    let supervisor =
+        fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/supervisor.elf"))).ok()?;
     let probe = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/probe.elf"))).ok()?;
     let heartbeat = fixed_text(include_bytes!(concat!(env!("OUT_DIR"), "/heartbeat.elf"))).ok()?;
     // SAFETY: Before any switch, on the only CPU under the loader contract.
@@ -170,6 +176,8 @@ pub unsafe fn launch(entries: &[Entry], offset: u64, physical: u64, base: u64) -
     vm.stage_users(|vm| {
         for (owner, (entry, bytes)) in [
             (Probe, probe),
+            #[cfg(feature = "r1-restart")]
+            (restart::SUPERVISOR, supervisor),
             (Heartbeat, heartbeat),
             #[cfg(feature = "i1-echo")]
             (krs_kernel::memory::frames::Space::Echo, echo),

@@ -17,7 +17,7 @@ user root for [Echo](architecture.md#echo-fixture).
 | B1 | Verified locally | Repeatable boot | Serial transcript and negative boot tests |
 | U1 | In progress | Isolated user processes | A faulting Probe and a continuing Heartbeat |
 | I1 | In progress | Bounded communication | Echo round trip and rejected invalid operations |
-| R1 | Planned | Supervised restart | Matched control and fault traces |
+| R1 | In progress | Supervised restart | Matched control and fault traces |
 | E1 | Planned | Reproducible report | Raw evidence, replayable analysis and failure totals |
 
 For U1, I1 and R1 include all matching IDs from the
@@ -122,6 +122,13 @@ broken model.
 
 ## R1
 
+**Implemented subset.** The [restart fixture](recovery.md#restart-fixture)
+exercises R1-REUSE with a Ring 3 supervisor and three fixed templates.
+The [host tests](../kernel/tests/restart.rs) cover generation checks,
+readiness boundaries, publication, authority and the restart ceiling.
+The paired workload, timed progress test, manifest loader, general event
+wait and live timeout test remain open.
+
 **R1-PAIR** covers matched control and fault runs. Retain separate attempt
 IDs and one pair ID. Test the agent workflow by locating a bad generation
 from a synthetic summary without loading the full serial log. Check both
@@ -132,8 +139,8 @@ second resource snapshot before Probe teardown. Reject an early exit.
 [progress test](recovery.md#progress-during-replacement). Require observable
 work during this interval. Exclude it from the timing sample.
 
-**Move launch policy into the supervisor.** Replace the fixed launch list
-with a single initial supervisor. Define the remaining management calls
+**Move launch policy into the supervisor.** Extend the fixed supervisor
+fixture to use approved image records. Define the remaining management calls
 and the [manifest handoff](plugin-manifest.md#handoff-and-tests) first. Run the [recovery experiment](recovery.md).
 Check stale handles, outstanding calls, duplicate readiness, repeated faults
 and resource reclamation. Attempt lookup from an unauthorized process

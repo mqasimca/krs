@@ -3,7 +3,8 @@
 [Agent instructions](../AGENTS.md) · [Milestones](roadmap.md) · [Planned paths](layout.md)
 
 The [local runner](boot.md#local-boot-checks) supports B1 boots, U1
-isolation tests and the [I1 Echo guests](architecture.md#echo-fixture).
+isolation tests, [I1 Echo guests](architecture.md#echo-fixture) and
+the [R1 restart fixture](recovery.md#restart-fixture).
 The broader host tooling below is proposed. An agent should be able
 to answer three questions from one small result. Which rule broke? Where
 is the first evidence? What is the smallest test that could disprove my
@@ -69,12 +70,12 @@ assertions. Always check the recorded event before assigning blame.
 | I1-RACE, I1-SLOTS | Waiter registration, call and queue ownership, pin and slot counts | `ipc/waiter.rs`, `ipc/resources.rs`, `arch/x86_64/users/ipc.rs`, `kernel/tests/wait_model.rs` and `kernel/tests/ipc_resources.rs` |
 | R1-GRANT, R1-CEILING | Requested rights versus installed grant | `handles.rs` and `services/supervisor/src/main.rs` |
 | R1-IMAGE | Validation stage and rejected field | `tools/xtask/src/manifest.rs` then `process.rs` |
-| R1-REUSE | Endpoint invalidation before slot reuse | `fault.rs` and `handles.rs` |
+| R1-REUSE | Endpoint invalidation before slot reuse | `restart.rs`, `arch/x86_64/users/restart.rs`, `user/supervisor.S` and `user/restart_probe.S` |
 | R1-HANG | Call deadline, live generation and later ticks | `ipc.rs` and `scheduler.rs` |
 | R1-ROLLBACK | First unexpected live object after rejection | `process.rs`, `handles.rs` and `ipc.rs` |
 | R1-STRESS | Queue depth, fault notification and longest gap | `fault.rs` and `scheduler.rs` |
-| R1-READY | Accepted readiness time, launch identity and publication | `services/supervisor/src/policy.rs` and `handles.rs` |
-| R1-LOOP | Death record and remaining restart budget | `services/supervisor/src/policy.rs` |
+| R1-READY | Accepted readiness time, launch identity and publication | `restart.rs` and `kernel/tests/restart.rs` |
+| R1-LOOP | Death record and remaining restart budget | `restart.rs` and `user/supervisor.S` |
 | R1-PROGRESS | Ticks between the fault and a delayed launch | `trace.rs` and `services/supervisor/src/policy.rs` |
 | R1-PAIR | Grant commit, client reports, tick windows and pre-exit snapshot | `trace.rs`, `tools/xtask/src/events.rs` and `services/supervisor/src/policy.rs` |
 | E1-REPORT | Captured events versus computed verdict | `tools/xtask/src/report.rs` |

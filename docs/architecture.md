@@ -13,7 +13,8 @@ supervisor limits and the checks required before running a plugin.
 ## One request through KRS
 
 The following sequence describes the R1 design. The [current I1 guest](#echo-fixture)
-uses fixed launch grants without a supervisor.
+uses fixed launch grants without a supervisor. The [R1 restart fixture](recovery.md#restart-fixture)
+uses a separate supervisor with preallocated child slots.
 
 ```text
 Userspace
@@ -256,7 +257,7 @@ the destination under one exclusive borrow with interrupts masked.
 A committed wake stays available until taken. The two timer cases use
 local APIC interrupts to sample HPET against a 50 ms deadline. The death
 case stops Echo and retains its frames until shutdown. Replacement and
-reuse of the dead service in QEMU belong to R1. See [I1 status](roadmap.md#i1).
+reuse of the dead service run separately in [R1](recovery.md#restart-fixture). See [I1 status](roadmap.md#i1).
 
 ### IPC resource accounting
 

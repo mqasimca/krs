@@ -38,13 +38,13 @@ def main(variant, review=None):
     directory = Path.home() / ".local/state/krs/runs" / run_id
     directory.mkdir(parents=True)
     print(directory, file=sys.stderr)
-    scenario = {"i1-queue": "I1-QUEUE", "i1-wait": "I1-RACE", "i1-rxtime": "I1-RACE",
+    scenario = {"r1-restart": "R1-REUSE", "i1-queue": "I1-QUEUE", "i1-wait": "I1-RACE", "i1-rxtime": "I1-RACE",
                 "i1-timeout": "I1-REPLY", "i1-death": "I1-RACE", "i1-echo": "I1-COPY", **dict.fromkeys(("u1-guard", "u1-kguard", "u1-ist", "u1-stacks"), "U1-ABI"),
                 "u1-rollback": "U1-LOAD", "u1-return": "U1-ABI", "u1-clock": "U1-ABI",
                 "u1-vector": "U1-STATE", "u1-port": "U1-STATE",
                 "u1-unknown": "U1-ABI", "u1-downgrade": "U1-PAGING",
                 "u1-readonly": "U1-PAGING", "u1-spin": "U1-CPU"}.get(
-        variant, "U1-MEM" if variant.startswith(("u1-", "i1-")) else "B1-BOOT")
+        variant, "U1-MEM" if variant.startswith(("u1-", "i1-", "r1-")) else "B1-BOOT")
     inputs = dict(run_id=run_id, scenario=scenario, variant=variant, layer="guest")
     summary = dict(inputs, schema=1, first_violation=None)
     inputs.update(options=OPTIONS, deadline_s=SECONDS, scenario_version=1, seed=None,
@@ -68,7 +68,7 @@ def main(variant, review=None):
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         inputs.update(build(directory, variant, review))
         tools = [qemu, "limine", "rustc", "cargo", "mformat"]
-        if variant.startswith(("u1-", "i1-")) and variant != "u1-memory":
+        if variant.startswith(("u1-", "i1-", "r1-")) and variant != "u1-memory":
             tools.extend(["as", "ld"])
         for tool in tools:
             inputs[Path(tool).name] = subprocess.check_output(

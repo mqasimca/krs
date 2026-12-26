@@ -27,7 +27,7 @@ starts Echo and Heartbeat. The client, Probe, sends a request that triggers
 an Echo crash. The supervisor starts a fresh instance while Heartbeat
 reports its own progress.
 
-> **B1 verified locally · U1 and I1 in progress** · KRS boots in QEMU, isolates user faults and runs a [capability-based Echo exchange](docs/architecture.md#echo-fixture) between separate Ring 3 tasks. There is no plugin SDK or benchmark result yet.
+> **B1 verified locally · U1, I1 and R1 in progress** · KRS boots in QEMU, isolates user faults and runs a [capability-based Echo exchange](docs/architecture.md#echo-fixture) between separate Ring 3 tasks. The [first supervised restart](docs/recovery.md#restart-fixture) also runs in QEMU. There is no plugin SDK or benchmark result yet.
 
 ## What would count as success?
 
@@ -146,8 +146,14 @@ late replies and Echo death with two clients. Each IPC guest must report
 [frame and identity reuse](docs/architecture.md#ipc-resource-accounting).
 Echo is a fixed assembly service.
 
+To exercise [R1-REUSE](docs/recovery.md#restart-fixture), run
+`cargo test --locked --test restart` and
+`python3 -B tools/b1/run.py r1-restart --verify tools/b1/reviewed.json`.
+The runner requires the same Heartbeat task to tick before, during and
+after a supervisor-managed Echo restart. This check uses a fixed schedule.
+
 ```sh
-for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade u1-clock u1-return u1-rollback u1-guard u1-kguard u1-ist u1-stacks i1-echo i1-queue i1-wait i1-rxtime i1-timeout i1-death; do
+for variant in u1-kernel u1-foreign u1-readonly u1-spin u1-vector u1-port u1-unknown u1-downgrade u1-clock u1-return u1-rollback u1-guard u1-kguard u1-ist u1-stacks i1-echo i1-queue i1-wait i1-rxtime i1-timeout i1-death r1-restart; do
     python3 -B tools/b1/run.py "$variant" --verify tools/b1/reviewed.json || exit $?
 done
 ```

@@ -6,6 +6,7 @@ publish = false
 
 [features]
 guest = []
+r1-restart = ["i1-echo"]
 i1-queue = ["i1-echo"]
 i1-wait = ["i1-echo"]
 i1-rxtime = ["i1-echo"]

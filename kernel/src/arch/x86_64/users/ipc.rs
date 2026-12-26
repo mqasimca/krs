@@ -19,7 +19,7 @@ use krs_kernel::{
 
 pub(super) static mut MAP: Option<ipc::FrameMap> = None;
 static mut PEAK: usize = 0;
-static mut ENDPOINT: Endpoint = Endpoint::new();
+pub(super) static mut ENDPOINT: Endpoint = Endpoint::new();
 
 /// # Safety
 /// Called between transactions with IF clear on the sole CPU.
@@ -43,6 +43,7 @@ pub(super) unsafe fn retire() {
     unsafe {
         // Check before exit can mask a leaked call by cancelling it.
         let expected = if cfg!(any(
+            feature = "r1-restart",
             feature = "i1-queue",
             feature = "i1-wait",
             feature = "i1-rxtime",
@@ -62,12 +63,12 @@ pub(super) unsafe fn retire() {
     }
 }
 
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     // SAFETY: Called only under interrupt exclusion in the q35 handler.
     unsafe { time::now() }.unwrap_or_else(|| serial::exit(0x12))
 }
 
-fn result(saved: &mut Frame, status: u64, first: u64, second: u64) {
+pub(super) fn result(saved: &mut Frame, status: u64, first: u64, second: u64) {
     saved.regs[0] = status;
     saved.regs[2] = first;
     saved.regs[10] = second;

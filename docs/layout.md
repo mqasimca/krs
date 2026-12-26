@@ -29,6 +29,7 @@ krs/
 │   ├── tests/support/ipc.rs      I1  discontiguous physical page fixtures
 │   ├── tests/waiters.rs          I1  delivery and deadline boundaries
 │   ├── tests/wait_model.rs       I1  bounded race schedules
+│   ├── tests/restart.rs          R1  generation and authority checks
 │   ├── tests/lifecycle.rs        U1  clock, staging and cleanup
 │   ├── tests/user_entry.rs       U1  return and fault attribution
 │   ├── tests/user_image.rs       U1  synthetic user executable checks
@@ -52,6 +53,7 @@ krs/
 │       │   ├── users/time.rs     U1  HPET access
 │       │   ├── users/resources.rs U1 inactive frame cleanup
 │       │   ├── users/dispatch.rs U1  select the next kernel stack
+│       │   ├── users/restart.rs  R1  fault dispatch and stack clearing
 │       │   ├── users/ipc.rs      I1  syscall and interrupt adapter
 │       │   └── users/ipc/copy.rs I1  bounded user copies
 │       ├── memory/paging.rs      U1  private four-level table builder
@@ -68,6 +70,7 @@ krs/
 │       ├── ipc/buffers.rs        I1  private ranges and snapshots
 │       ├── ipc/resources.rs      I1  destination pins, counts and relaunch
 │       ├── ipc/waiter.rs         I1  receive registration and wakeup
+│       ├── restart.rs            R1  publication and restart limits
 │       └── fault.rs              R1  child termination and notification
 ├── crates/
 │   ├── abi/src/lib.rs            U1  syscall IDs and status codes

@@ -133,5 +133,10 @@
     "stack_bytes": 5632,
     "kernel.elf": "63ea4755a878a9ecedf6ee5bf6a3d0f92d27059b6347e3a1a8e5ce96a40d84cb",
     "disk": "be945a51725893879c321a64b682c048855c35a44a58f62691a6f38db39b0b18"
+  },
+  "r1-restart": {
+    "stack_bytes": 5632,
+    "kernel.elf": "48b599c56d597e20fa598ee0701921b12555167161b319619d71c83053e2209d",
+    "disk": "9b19314e7858a7d84725ea940d0eefc635998f8a91297f849890a7067de154d4"
   }
 }

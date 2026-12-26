@@ -6,6 +6,48 @@
 Echo instance can answer a new request after a crash while Heartbeat continues
 to make progress. It cannot establish recovery of persistent state.
 
+## Restart fixture
+
+Run `python3 -B tools/b1/run.py r1-restart --verify tools/b1/reviewed.json`
+for R1-REUSE. This functional test has no control arm or timing verdict.
+It uses four static Ring 3 executables and a 112-frame arena. The kernel
+validates and stages the images before entry. Only the
+[supervisor](../kernel/src/user/supervisor.S) starts runnable. It selects
+the Heartbeat, Echo and Probe templates through [management calls](syscall-abi.md#restart-fixture-operations).
+The [adapter](../kernel/src/arch/x86_64/users/restart.rs) authenticates
+each task by CR3 and its kernel stack. The fourth address-space slot is
+reserved for the supervisor in this image. It has no client IPC rights.
+
+1. Heartbeat initializes private memory and ticks. Echo signals readiness
+   within 100 guest ms. A duplicate signal must fail. The supervisor
+   publishes the live generation. Probe cannot launch children. Its
+   private lookup blocks until the supervisor installs a call-only grant.
+2. [Echo](../kernel/src/user/restart_echo.S) accepts request 11, marks its
+   stack and executes `ud2` at `0x400200`. Only this user fault with the
+   expected frame qualifies. The kernel revokes the endpoint and records
+   the dead generation for the supervisor. [Probe](../kernel/src/user/restart_probe.S)
+   checks one `PeerDied` result, an untouched buffer and a stale handle.
+   Its second lookup transfers execution to the waiting supervisor.
+3. The supervisor reaps the stopped instance. The kernel requires zero
+   live IPC resources and clears Echo’s 64 KiB user stack and 16 KiB
+   kernel stack. The same Heartbeat ticks before the supervisor selects
+   the Echo template again. The kernel rebuilds the register frame using
+   the validated entry and a new endpoint grant. The replacement checks
+   both old stack locations are zero before signalling readiness.
+4. After publication and a fresh binding, Probe verifies the old handle
+   is still stale, sends request 12, checks the returned bytes and closes
+   the fresh handle. The kernel checks IPC cleanup. Heartbeat verifies
+   its stack and private word again before tick three. The runner requires
+   the exact ordered markers, QMP shutdown and exit 33.
+
+The immutable text, page tables and physical allocation stay reserved
+for the same template. The fixture reuses those mappings and resets the
+writable state in place. It does not exercise dynamic allocation, general
+event routing or independent timer scheduling. Readiness time is checked
+at the signal. A missing signal relies on the host watchdog. The
+[host tests](../kernel/tests/restart.rs) separately cover early death,
+the exact readiness deadline, stale publication and exhausted budget.
+
 ## Lifecycle
 
 | Current state | Event | Supervisor action | Next state |

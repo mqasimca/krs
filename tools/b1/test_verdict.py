@@ -3,6 +3,20 @@ from verdict import classify, Capture
 
 
 class Boot(unittest.TestCase):
+    def test_restart_requires_death_reap_progress_and_a_new_binding(self):
+        data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
+        sequence = ("HEARTBEAT_1 LAUNCH_1 READY PUBLISHED LOOKUP BOUND ECHO_UD STALE_DEAD "
+                    "LOOKUP ECHO_REAPED HEARTBEAT_2 LAUNCH_2 READY PUBLISHED BOUND STALE_REUSED "
+                    "REPLY_FIRST IPC_CLOSED IPC_DRAINED PROBE_GUARD_PF HEARTBEAT_3 BOOT_OK")
+        lines = [f"KRS_{name}\n".encode() for name in sequence.split()]
+        self.assertEqual(classify("r1-restart", data, b"".join(lines))[1], "passed")
+        for i in range(len(lines)):
+            for replacement in ([], [lines[i]] * 2):
+                bad = b"".join(lines[:i] + replacement + lines[i + 1:])
+                self.assertEqual(classify("r1-restart", data, bad)[1], "failed")
+        lines[9], lines[11] = lines[11], lines[9]
+        self.assertEqual(classify("r1-restart", data, b"".join(lines))[1], "failed")
+
     def test_rollback_needs_failed_staging_then_a_complete_launch(self):
         data = Capture(armed=True, running=True, shutdown=["guest-shutdown"], exit=33)
         serial = (b"KRS_HEARTBEAT_1\nKRS_PROBE_KERNEL_READ_PF\n"

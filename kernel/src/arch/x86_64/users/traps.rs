@@ -1,7 +1,22 @@
 //! Single CPU descriptor storage. Terminal IST handlers never return.
 use super::{dispatch, top};
 use core::arch::{asm, global_asm};
-use krs_kernel::memory::frames::Space::Heartbeat;
+use krs_kernel::memory::frames::Space;
+#[cfg(feature = "r1-restart")]
+const INITIAL: Space = super::restart::SUPERVISOR;
+#[cfg(not(feature = "r1-restart"))]
+const INITIAL: Space = Space::Heartbeat;
+
+#[cfg(feature = "r1-restart")]
+// SAFETY: #UD has no hardware error word. Normalize like #NM.
+global_asm!(
+    ".section .text",
+    ".global user_ud",
+    "user_ud:",
+    "push 0",
+    "push 6",
+    "jmp save"
+);
 
 // SAFETY: All stubs use the Frame layout, normalize the error slot and
 // call with 16-byte alignment. Only a validated user frame reaches iretq.
@@ -10,6 +25,8 @@ global_asm!(include_str!("entry.S"),dispatch=sym dispatch::handle,terminal=sym t
 unsafe extern "C" {
     fn kernel_guard();
     fn emergency();
+    #[cfg(feature = "r1-restart")]
+    fn user_ud();
     fn user_nm();
     fn user_gp();
     fn user_pf();
@@ -71,7 +88,7 @@ pub(super) unsafe fn enter(roots: [u64; 4], cr0: u64) -> ! {
     // SAFETY: Exclusive initialization before ltr/lidt. IST1..3 start at
     // offsets 36,44,52. I/O bitmap begins beyond the TSS limit.
     unsafe {
-        select(top(Heartbeat as usize));
+        select(top(INITIAL as usize));
         for i in 0..3 {
             tss.add(36 + i * 8)
                 .cast::<u64>()
@@ -83,6 +100,10 @@ pub(super) unsafe fn enter(roots: [u64; 4], cr0: u64) -> ! {
         IDT = [gate(user_fatal, 3, 0); 256];
         IDT[8] = gate(user_fatal, 1, 0);
         IDT[2] = gate(user_fatal, 2, 0);
+        #[cfg(feature = "r1-restart")]
+        {
+            IDT[6] = gate(user_ud, 0, 0);
+        }
         IDT[7] = gate(user_nm, 0, 0);
         IDT[13] = gate(user_gp, 0, 0);
         IDT[14] = gate(user_pf, 0, 0);
@@ -111,8 +132,8 @@ pub(super) unsafe fn enter(roots: [u64; 4], cr0: u64) -> ! {
             "mov ax, 40","ltr ax","lidt [{idt}]",
             gdt=in(reg) &gdt,idt=in(reg) &idt,out("rax") _);
         asm!("mov cr0, {control}","mov rsp, {stack}","mov cr3, {root}","jmp {restore}",
-            control=in(reg) cr0|8, stack=in(reg) dispatch::frame(Heartbeat),
-            root=in(reg) roots[Heartbeat as usize],restore=sym user_restore,options(noreturn));
+            control=in(reg) cr0|8, stack=in(reg) dispatch::frame(INITIAL),
+            root=in(reg) roots[INITIAL as usize],restore=sym user_restore,options(noreturn));
     }
 }
 

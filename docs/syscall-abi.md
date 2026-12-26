@@ -111,6 +111,28 @@ cannot affect a call or grant. Omit both reporting operations outside tests.
   transitions or process teardown reclaim those rights. Require finite
   deadlines for calls in all scenarios.
 
+## Restart fixture operations
+
+These assignments apply only to [R1-REUSE](recovery.md#restart-fixture).
+The argument is in `rdi`, the status in `rax` and the first result in
+`rcx`. The kernel checks the calling role independently of argument values.
+The fixed lookup has one caller and one target. There is no name parser.
+
+| ID | Caller | Operation | Successful handoff |
+| --- | --- | --- | --- |
+| 32 | Supervisor | Launch template 1 Heartbeat, 2 Echo or 3 Probe | Run the staged child. Echo launch returns its generation after readiness |
+| 33 | Echo | Signal the launch generation | Resume the supervisor. Reject a duplicate or stale signal |
+| 34 | Supervisor | Publish a ready generation | Enable the private binding route |
+| 35 | Supervisor | Reap the reported dead generation | Clear inactive stacks and dispatch Heartbeat |
+| 36 | Probe | Request a binding | Block until the supervisor supplies a fresh local call handle |
+| 37 | Supervisor | Bind a pending lookup to a published generation | Run Probe and return the dead generation to the supervisor on fault |
+
+Echo starts with its receive handle in `rdi` and generation in `rsi`.
+The other roles start with zero argument registers. Launch authority is
+fixed by the supervisor role and template number. The supervisor cannot
+choose addresses, change permissions or use a client endpoint.
+These direct handoffs are specific to the fixed schedule.
+
 ## Reply outcomes
 
 Validate the live right and resolve expiry under the [call lifetime rules](architecture.md#call-lifetime)
@@ -159,12 +181,9 @@ The `u1-return` guest enters with RSP at `0x7ffef000`. The kernel must
 reject that return before `iretq` and resume Heartbeat.
 I1 must test exact lengths 0, 64 and 65, a
 cross-page rejection and the I1 [race cases](architecture.md#call-lifetime).
-Exercise lookup and delegation once R1 adds the supervisor.
-The first guest attempts receive only with a queued request. The host
-endpoint returns `Busy` on an empty attempt. Blocking receive and
-timer-driven wakeups are pending.
-Before R1, assign operations for template launch, readiness, publication,
-endpoint administration, stopping a starting child and reaping a dead one.
+The I1 fixtures cover blocking receive and timer-driven wakeups.
+R1-REUSE exercises one private lookup route. The general management ABI
+still needs endpoint administration and a way to stop a starting child.
 Provide one bounded wait across lookup endpoints, reserved child events
 and an absolute deadline. Check pending events and enter the wait
 atomically. Process deaths before lookups. Test a death just before the
@@ -174,4 +193,3 @@ event needs a second notification.
 
 Require a launch handle and reject caller-supplied image addresses, rights
 outside the template and cross-role grants. Follow the [supervisor limits](security-architecture.md#limit-the-supervisor).
-The table covers U1 and I1 plus the R1 test observation.

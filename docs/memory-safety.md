@@ -96,14 +96,14 @@ user transition is permitted here. Repeat the disassembly review with
 
 The [reviewed images](../tools/b1/reviewed.json) use a **4,608-byte**
 bootstrap bound for the fifteen U1 Ring 3 guests and **5,632 bytes**
-for the six I1 guests. Including the entry word, reserve 3,712 bytes
-for U1 entry and 4,496 for I1. Add up to 448 for staging and 144 for a
+for the six I1 guests and `r1-restart`. Including the entry word, reserve 3,712 bytes
+for U1 entry, 4,496 for I1 and 4,480 for R1. Add up to 448 for staging and 144 for a
 table operation, or 624 for the separate frame map capture. Allow another
 128 for nested leaf and panic paths, including return addresses. ELF
 validation uses 56 and 80 bytes plus two return addresses. Descriptor
 setup includes two temporary pushes in at most 56 bytes.
 
-Indirect calls resolve to stackless `memset` and `memcpy` and, in I1,
+Indirect calls resolve to stackless `memset` and `memcpy` and, in I1 and R1,
 `memcmp` with 56 bytes and a call to a stackless helper. Slots below
 are relative to the kernel base.
 
@@ -116,16 +116,19 @@ are relative to the kernel base.
 | `i1-echo`, `i1-wait` | `0x8338` | `0x8340` | `0x8348` |
 | `i1-rxtime`, `i1-timeout` | `0x9338` | `0x9340` | `0x9348` |
 | `i1-queue`, `i1-death` | `0x9348` | `0x9350` | `0x9358` |
+| `r1-restart` | `0x9358` | `0x9360` | `0x9368` |
 
 Each task has a 16 KiB kernel stack with a 4 KiB guard. From aligned
 RSP0 the hardware frame, normalized error and vector and 15 saved
 registers occupy 176 bytes. Add the dispatch return address, up to
-104 bytes for U1 dispatch or 808 for I1 and 384 for callees including
+104 bytes for U1 dispatch, 808 for I1 or 680 for R1 and 384 for callees including
 the panic chain. The I1 call path uses 120 bytes and a 144-byte closure
 plus two return addresses. Reserve another 128 bytes for alignment and a terminal
 kernel fault. The I1 copy temporarily selects a validated root with
 interrupts masked. The stack stays mapped and the instruction block
-uses no stack space.
+uses no stack space. R1 clears the stopped Echo stack under its root
+using `rep stosq` with the same exclusion and CR3 restoration. Its kernel
+stack is cleared only from the supervisor’s separate stack.
 
 Interrupt gates keep IF clear until `iretq`. Double fault, NMI and
 default fatal gates use three separate guarded 16 KiB IST stacks.

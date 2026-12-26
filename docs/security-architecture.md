@@ -27,8 +27,13 @@ implement and measure the isolation boundary itself.
 
 ## Execution sequence
 
+The [R1-REUSE guest](recovery.md#restart-fixture) implements the launch
+order below with four embedded assembly executables. The supervisor has
+fixed template selectors and a single lookup route. The manifest loader,
+general wait and independent grant audit are still proposed.
+
 1. **Build.** Use the [boot profile](boot.md#boot-inputs) for B1 and the
-   fixed process lists for U1 and I1. At R1 validate the [manifest set](plugin-manifest.md),
+   fixed process lists for U1 and I1. For the paired R1 experiment validate the [manifest set](plugin-manifest.md),
    bind each role to one executable and check peak resource use.
    Save the image digest, tool versions and expected permissions with
    the trial. Keep the expected permissions as a separately reviewed test

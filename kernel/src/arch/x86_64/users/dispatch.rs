@@ -36,7 +36,7 @@ pub(super) unsafe fn prepare(owner: Space, trap: Trap) {
             trap,
         });
         // Initial handle 1 is local to each I1 task. Heartbeat has no IPC grant.
-        if cfg!(feature = "i1-echo") && owner != Heartbeat {
+        if cfg!(feature = "i1-echo") && owner != Heartbeat && !cfg!(feature = "r1-restart") {
             (*frame(owner)).regs[5] = 1;
             // The schedule label is data only. CR3 and RSP0 authenticate the client.
             (*frame(owner)).regs[4] = u64::from(owner == Probe2);
@@ -87,6 +87,15 @@ pub(super) unsafe extern "C" fn handle(stack: *mut Frame) -> Resume {
     // SAFETY: Matched the exact RSP0 frame, initialized by the CPU and
     // save stub. The Rust call stack grows below this frame.
     let saved = unsafe { &mut *stack };
+    #[cfg(feature = "r1-restart")]
+    if cfg!(feature = "r1-restart") {
+        // SAFETY: Matched the active root and frame with IF clear. R1
+        // supplies its own schedule and never enters the two-client path.
+        unsafe {
+            let next = super::restart::handle(owner, saved, address, roots);
+            return resume(next, roots, phase);
+        }
+    }
     let observed = event(owner, saved.trap, address, saved.regs[0]);
     #[cfg(feature = "i1-echo")]
     if (super::TIMED && matches!(observed, Event::Timer | Event::EchoTimer))

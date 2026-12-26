@@ -73,7 +73,13 @@ the host can determine success from the captured evidence.
 
 ## Handoff and tests
 
-The builder should emit validated launch records alongside the approved
+The [restart fixture](recovery.md#restart-fixture) uses compiled templates.
+The [build script](../kernel/build.rs) links one ELF per role. The launcher
+validates all four before user entry. The role-to-image association comes
+from the reviewed image and the slots are fixed. No manifest bytes are
+accepted by this guest.
+
+For the paired experiment the builder should emit validated launch records alongside the approved
 executables. The kernel checks record bounds, version, image identity and
 resource ceilings before handing the supervisor
 [launch handles](security-architecture.md#limit-the-supervisor). Each
@@ -82,7 +88,7 @@ supervisor cannot add rights. In the first R1 image, require all mandatory
 role grants before making a child runnable. Refuse a requested subset
 that would omit a mandatory grant.
 
-Specify the binary record layout before R1. Include a version, record count,
+Specify the binary record layout before loading external records. Include a version, record count,
 lengths, role and image identifiers, and field widths. Define byte order,
 reserved bits and maximum table size. Check all extents with bounded
 arithmetic, reject overlap, duplicate or missing roles and unknown values,

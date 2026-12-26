@@ -41,11 +41,23 @@ fn build_users() {
         .filter(|name| env::var_os(format!("CARGO_FEATURE_I1_{name}")).is_some())
         .collect();
     assert!(schedules.len() <= 1, "select one IPC fixture");
-    for name in ["heartbeat", "probe", "echo"] {
+    let restart = env::var_os("CARGO_FEATURE_R1_RESTART").is_some();
+    assert!(!restart || schedules.is_empty(), "select one IPC fixture");
+    for name in ["heartbeat", "probe", "echo", "supervisor"] {
+        if name == "supervisor" && !restart {
+            continue;
+        }
         if name == "echo" && !ipc {
             continue;
         }
-        let source = if !schedules.is_empty() && name != "heartbeat" {
+        let source = if restart {
+            match name {
+                "heartbeat" => "restart_heartbeat",
+                "probe" => "restart_probe",
+                "echo" => "restart_echo",
+                _ => "supervisor",
+            }
+        } else if !schedules.is_empty() && name != "heartbeat" {
             if name == "probe" {
                 "race_client"
             } else {
